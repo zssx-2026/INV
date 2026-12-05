@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Publish the inv installer assets to a fixed GitHub release.
+  Publish the inv installer assets to this version's GitHub release (tag inv-<version>).
 
 .DESCRIPTION
   Uploads the silent installer, the win64 zip and SHA256SUMS.txt to the
@@ -26,8 +26,9 @@
               (step 4c asserts the "abi vanadium-abi-1" tag unconditionally)
 
 .PARAMETER Tag
-  Release tag. Defaults to inv. Snapshot/alpha builds pass e.g.
-  -Tag inv-0.5.0 -Version 0.5.0-snapshot.3 -Prerelease.
+  Release tag. Defaults to "inv-<version>": every version keeps its own
+  release so a new publish never overwrites an older version's assets.
+  Pass -Tag only to target an existing release on purpose.
 
 .PARAMETER Repo
   owner/name. Defaults to zssx-2026/Infinity-Vanade.
@@ -54,7 +55,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$Tag = 'inv',
+  [string]$Tag = '',
   [string]$Repo = 'zssx-2026/Infinity-Vanade',
   [string]$Version = '',
   [string]$DistDir = '',
@@ -103,6 +104,9 @@ function Get-ExpectedVersion {
 # local artifacts
 # ---------------------------------------------------------------------------
 $expectedVersion = Get-ExpectedVersion
+# One release per version: a new publish must never delete an older version's
+# assets, so every version stays downloadable from its own tag forever.
+if (-not $Tag) { $Tag = 'inv-' + $expectedVersion }
 if (-not $DistDir) { $DistDir = Join-Path $script:Root 'dist' }
 $setup = Join-Path $DistDir ('inv-setup-' + $expectedVersion + '.exe')
 $zip = Join-Path $DistDir 'inv-win64.zip'
@@ -265,6 +269,15 @@ if ($existing.Status -ne 200) {
 }
 $existingAssets = @($existing.Json)
 Write-Log ('existing assets: ' + $existingAssets.Count)
+
+# Version guard: this release tag is per version, so any asset already here
+# belongs to this very version. Refuse to touch a release whose title names a
+# different version (a hand-made or legacy tag would otherwise get clobbered).
+$relTitle = [string](Get-JsonProp $release 'name')
+if ($relTitle -match '\d+\.\d+\.\d+' -and $relTitle -notmatch [regex]::Escape($expectedVersion)) {
+  Write-Log ('PUBLISH_RESULT=FAIL tag ' + $Tag + ' belongs to "' + $relTitle + '", not version ' + $expectedVersion)
+  exit 3
+}
 
 # ---------------------------------------------------------------------------
 # upload

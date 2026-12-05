@@ -1,6 +1,6 @@
 [package]
 name = "inv"
-version = "0.5.6"
+version = "0.6.0"
 edition = "2021"
 description = "inv - thin Rust shell over the Vanadium kernel (vanadium.dll)"
 publish = false

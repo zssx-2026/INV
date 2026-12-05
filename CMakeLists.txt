@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vanadium VERSION 0.5.6 LANGUAGES C CXX)
+project(vanadium VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

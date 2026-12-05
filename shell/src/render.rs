@@ -542,7 +542,7 @@ fn render_progress_line(p: &Phase, now: Instant, utf8: bool) -> String {
         (step, "?%".to_string())
     };
 
-    let (on, off) = if utf8 { ('\u{2588}', '\u{2591}') } else { ('#', '-') };
+    let (on, off) = if utf8 { ('\u{2588}', ' ') } else { ('#', ' ') };
     let mut bar = String::with_capacity(BAR_WIDTH);
     for i in 0..BAR_WIDTH {
         bar.push(if i < filled { on } else { off });

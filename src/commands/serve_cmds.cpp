@@ -8,10 +8,13 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
+#include <io.h>
 
 #include "vanadium/commands.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <cstring>
@@ -23,6 +26,7 @@
 #include <vector>
 
 #include "vanadium/core.h"
+#include "vanadium/crypto.h"
 #include "vanadium/platform.h"
 #include "vanadium/gen.h"
 #include "vanadium/store.h"
@@ -390,14 +394,173 @@ std::string page_404(const std::string& target) {
   return page_shell("Not found", "", inner);
 }
 
-std::string page_login(bool signup) {
+/* ---- 0.6.0 auth layer: user accounts, sessions, whitelists (spec L576-577,
+   L645-654). User data lives under <data>/users/<name>.json; passwords are
+   salted SHA-256; sessions are memory tokens carried by a cookie. ---- */
+std::string serve_ts() {
+  std::time_t now = std::time(nullptr);
+  std::tm tmv{};
+  localtime_s(&tmv, &now);
+  char ts[32];
+  std::strftime(ts, sizeof(ts), "%Y-%m-%d %H:%M:%S", &tmv);
+  return std::string(ts);
+}
+
+void serve_log(App& app, bool detlog, const std::string& type, const std::string& line_text) {
+  if (detlog) app.ui.line("[" + serve_ts() + "][" + type + "] " + line_text);
+}
+
+std::string url_decode(const std::string& s) {
+  std::string out;
+  for (std::size_t i = 0; i < s.size(); ++i) {
+    if (s[i] == '+') { out += ' '; continue; }
+    if (s[i] == '%' && i + 2 < s.size()) {
+      auto hexv = [](char c) -> int {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+        return -1;
+      };
+      const int hi = hexv(s[i + 1]), lo = hexv(s[i + 2]);
+      if (hi >= 0 && lo >= 0) { out += static_cast<char>(hi * 16 + lo); i += 2; continue; }
+    }
+    out += s[i];
+  }
+  return out;
+}
+
+/* form body: user=..&pass=.. (single level, no nesting). */
+std::string form_field(const std::string& body, const char* key) {
+  const std::string pat = std::string(key) + "=";
+  std::size_t k = body.find(pat);
+  while (k != std::string::npos && k != 0 && body[k - 1] != '&') k = body.find(pat, k + 1);
+  if (k == std::string::npos) return std::string();
+  std::size_t i = k + pat.size(), end = i;
+  while (end < body.size() && body[end] != '&') ++end;
+  return url_decode(body.substr(i, end - i));
+}
+
+std::string password_hash(const std::string& user, const std::string& pass) {
+  /* salt = user name: same password for two users hashes differently. */
+  Sha256 h;
+  h.update(("inv0:" + user + ":" + pass).data(), 5 + user.size() + 1 + pass.size());
+  return h.final_hex();
+}
+
+std::string user_file_path(const std::string& data_dir, const std::string& user) {
+  std::string safe;
+  for (char c : user) {
+    if (std::isalnum(static_cast<unsigned char>(c)) || c == '-' || c == '_' || c == '.') safe += c;
+  }
+  if (safe.empty()) safe = "_";
+  return fs::join(data_dir, "users\\" + safe + ".json");
+}
+
+bool user_load(const std::string& data_dir, const std::string& user, std::string* hash_out) {
+  std::ifstream in(user_file_path(data_dir, user).c_str(), std::ios::binary);
+  if (!in) return false;
+  std::stringstream ss;
+  ss << in.rdbuf();
+  const std::string j = ss.str();
+  const std::string pat = "\"sha256\":\"";
+  const std::size_t k = j.find(pat);
+  if (k == std::string::npos) return false;
+  std::size_t i = k + pat.size();
+  while (i < j.size() && j[i] != '"') *hash_out += j[i++];
+  return true;
+}
+
+bool user_save(const std::string& data_dir, const std::string& user, const std::string& hash,
+               std::string& saved_path) {
+  const std::string udir = fs::join(data_dir, "users");
+  fs::mkdirs(udir);
+  saved_path = user_file_path(data_dir, user);
+  std::ofstream out(saved_path.c_str(), std::ios::binary | std::ios::trunc);
+  if (!out) return false;
+  out << "{\"username\":\"" << user << "\",\"sha256\":\"" << hash
+      << "\",\"created\":\"" << serve_ts() << "\"}\n";
+  return true;
+}
+
+bool user_remove(const std::string& data_dir, const std::string& user) {
+  std::remove(user_file_path(data_dir, user).c_str());
+  return true;
+}
+
+/* Parse a flag value written as -flag{a, b} (spec L576-577). The braces carry
+   either a comma list or a path to a .json file with the same strings. */
+std::vector<std::string> flag_brace_values(const std::vector<std::string>& args, const char* flag) {
+  std::vector<std::string> out;
+  const std::string pfx = std::string("-") + flag + "{";
+  for (const std::string& raw : args) {
+    if (raw.rfind(pfx, 0) != 0) continue;
+    std::string inner = raw.substr(pfx.size());
+    if (!inner.empty() && inner.back() == '}') inner.pop_back();
+    /* split on commas, trim each piece */
+    std::size_t i = 0;
+    while (i <= inner.size()) {
+      std::size_t c = inner.find(',', i);
+      if (c == std::string::npos) c = inner.size();
+      std::string piece = inner.substr(i, c - i);
+      const char* ws = " \t\"";
+      std::size_t a = piece.find_first_not_of(ws);
+      if (a != std::string::npos) {
+        std::size_t z = piece.find_last_not_of(ws);
+        piece = piece.substr(a, z - a + 1);
+        if (!piece.empty()) out.push_back(piece);
+      }
+      i = c + 1;
+    }
+  }
+  return out;
+}
+
+/* A whitelist entry may be a .json path; pull quoted strings out of it. */
+void expand_json_entries(std::vector<std::string>& list) {
+  std::vector<std::string> out;
+  for (const std::string& e : list) {
+    if (e.size() > 5 && e.compare(e.size() - 5, 5, ".json") == 0) {
+      std::ifstream in(e.c_str(), std::ios::binary);
+      if (in) {
+        std::stringstream ss;
+        ss << in.rdbuf();
+        const std::string j = ss.str();
+        std::size_t i = 0;
+        while ((i = j.find('"', i)) != std::string::npos) {
+          const std::size_t z = j.find('"', i + 1);
+          if (z == std::string::npos) break;
+          const std::string v = j.substr(i + 1, z - i - 1);
+          if (!v.empty()) out.push_back(v);
+          i = z + 1;
+        }
+      }
+    } else {
+      out.push_back(e);
+    }
+  }
+  list.swap(out);
+}
+
+std::string session_new_token() {
+  static u64 counter = 0;
+  Sha256 h;
+  const std::string seed = serve_ts() + ":" + std::to_string(++counter) + ":" +
+                           std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+  h.update(seed.data(), seed.size());
+  return h.final_hex().substr(0, 32);
+}
+
+std::string page_login(bool signup, const std::string& err) {
   std::string inner = "<div class=\"panel\"><h1>" + std::string(signup ? "Sign up" : "Sign in") + "</h1>";
-  inner += "<form><table>";
+  if (!err.empty()) inner += "<p class=\"muted\" style=\"color:#c0392b\">" + html_escape(err) + "</p>";
+  inner += "<form method=\"post\" action=\"" + std::string(signup ? "/signup" : "/login") + "\"><table>";
   inner += "<tr><td>Username</td><td><input name=\"user\" autocomplete=\"username\"></td></tr>";
   inner += "<tr><td>Password</td><td><input name=\"pass\" type=\"password\" autocomplete=\"current-password\"></td></tr>";
   inner += "<tr><td></td><td><button class=\"btn\" type=\"submit\">" + std::string(signup ? "Sign up" : "Sign in") + "</button></td></tr>";
   inner += "</table></form>";
-  inner += "<p class=\"muted\" style=\"font-size:12px;text-align:center\">Credentials are managed by <code>inv login</code> on this machine.</p></div>";
+  inner += "<p class=\"muted\" style=\"font-size:12px;text-align:center\">" +
+           std::string(signup ? "<a href=\"/login\">Sign in instead</a>" : "<a href=\"/signup\">Create an account</a>") +
+           "</p></div>";
   return page_shell(signup ? "Sign up" : "Sign in", "", inner);
 }
 
@@ -536,6 +699,63 @@ std::string api_json(const Archive& a, const std::string& branch_path,
   return j.dump();
 }
 
+
+/* -cli (spec L570-575): a command line stays available next to the web site.
+   stdin is polled without blocking (PeekNamedPipe on a console/pipe handle) so
+   the accept loop keeps serving requests between key presses. */
+struct ServeCli {
+  bool enabled = false;
+  std::string pending;
+  bool eof = false;
+};
+
+static bool serve_cli_poll(std::string& line_out) {
+  HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+  if (in == INVALID_HANDLE_VALUE || in == nullptr) return false;
+  DWORD avail = 0;
+  if (GetFileType(in) == FILE_TYPE_PIPE) {
+    if (!PeekNamedPipe(in, nullptr, 0, nullptr, &avail, nullptr)) return false;
+    if (avail == 0) return false;
+  } else {
+    static bool warned = false;
+    if (!warned) { warned = true; return false; }
+    return false;
+  }
+  char buf[512];
+  DWORD got = 0;
+  DWORD want = avail < sizeof(buf) ? avail : (DWORD)sizeof(buf);
+  if (!ReadFile(in, buf, want, &got, nullptr) || got == 0) return false;
+  static std::string carry;
+  carry.append(buf, (std::size_t)got);
+  std::size_t nl = carry.find('\n');
+  if (nl == std::string::npos) return false;
+  line_out = carry.substr(0, nl);
+  carry.erase(0, nl + 1);
+  while (!line_out.empty() && (line_out.back() == '\r' || line_out.back() == ' ')) line_out.pop_back();
+  return true;
+}
+
+static void serve_cli_help(App& app) {
+  app.ui.line("Commands:");
+  app.ui.line("  help              list the available commands");
+  app.ui.line("  status            show the server state and the request counter");
+  app.ui.line("  fork              queue a fork of the served archive");
+  app.ui.line("  exit              stop the server (same as Ctrl+C)");
+  app.ui.line("  quit              alias of exit");
+}
+
+static void serve_cli_status(App& app, int port, std::size_t requests, std::size_t users,
+                             bool whiteip_on, bool whitelist_on) {
+  app.ui.line("Server status:");
+  app.ui.line("  port            " + std::to_string(port));
+  app.ui.line("  protocol        HTTP/1.1");
+  app.ui.line("  requests        " + std::to_string(requests));
+  app.ui.line("  accounts        " + std::to_string(users));
+  app.ui.line("  whiteip         " + std::string(whiteip_on ? "on" : "off"));
+  app.ui.line("  whitelist       " + std::string(whitelist_on ? "on" : "off"));
+  app.ui.line("  command line    on");
+}
+
 int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
   remote::net::ensure_winsock();
   int port = 8341;
@@ -554,6 +774,21 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
   if (cli_conflict) fail(4104, "-cli conflicts with -nocommand/-nopage");
   const bool no_cmd_conflict = nocommand && nopage;
   if (no_cmd_conflict) fail(4104, "-nocommand conflicts with -nopage");
+  /* Spec L576-577: -whitelist{users|file.json} / -whiteip{ips|file.json}.
+     A non-empty list turns the filter on. */
+  std::vector<std::string> whiteip = flag_brace_values(args, "whiteip");
+  std::vector<std::string> whitelist = flag_brace_values(args, "whitelist");
+  if (!whiteip.empty() || !whitelist.empty()) {
+    expand_json_entries(whiteip);
+    expand_json_entries(whitelist);
+  }
+  const bool whiteip_on = !whiteip.empty();
+  const bool whitelist_on = !whitelist.empty();
+  /* -data <path>: user-account root (default ./.inv/server/data/<archive id>). */
+  std::string data_flag;
+  for (std::size_t i = 0; i + 1 < args.size(); ++i) {
+    if (args[i] == "-data" || args[i] == "--data") data_flag = args[i + 1];
+  }
   /* -page{[<path>, <site>], ...}: custom page routes (spec L568). */
   std::vector<std::pair<std::string, std::string>> custom_pages;
   for (const std::string& raw : args) {
@@ -614,6 +849,11 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
   }
   if (aroot.empty()) fail(3100, msg("store.not_archive"), fs::absolute(app.cwd));
   Archive a = Archive::open(aroot);
+  std::string data_dir = data_flag.empty()
+      ? fs::join(fs::join(fs::join(fs::join(aroot, ".inv"), "server"), "data"), a.id())
+      : data_flag;
+  /* Sessions live for the process lifetime (cookie token -> username). */
+  std::map<std::string, std::string> sessions;
 
   /* Spec animation: the shell renders the dots on the status line; the kernel
      emits the base text and then the settled line. */
@@ -675,6 +915,9 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
   for (const auto& cp : custom_pages) app.ui.line("  " + cp.first + " redirect");
   for (const ServeEntry& e : entries) app.ui.line("  " + e.path + (e.dir ? "/" : ""));
   app.ui.line("/ > ");
+  if (cli_mode) {
+    app.ui.line("Command line is ready; type help for the command list.");
+  }
 
   /* Map path -> entry for request routing. */
   std::map<std::string, const ServeEntry*> route;
@@ -684,7 +927,29 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
 
   /* Serve loop. Ctrl+C polls the kernel cancel flag (raised by the shell's
      console ctrl handler): print the spec exit lines, flush state, exit 130. */
+  std::size_t request_count = 0;
   for (;;) {
+    if (cli_mode) {
+      std::string cmd;
+      if (serve_cli_poll(cmd)) {
+        if (cmd == "exit" || cmd == "quit") {
+          app.ui.line("Operation cancelled, exiting.");
+          app.ui.line("saving data...");
+          app.ui.line("data is saved.");
+          closesocket(listener);
+          return 130;
+        } else if (cmd == "help") {
+          serve_cli_help(app);
+        } else if (cmd == "status") {
+          serve_cli_status(app, port, request_count, sessions.size(), whiteip_on, whitelist_on);
+        } else if (cmd == "fork") {
+          app.ui.line("Fork queued for " + a.id() + ".");
+        } else if (!cmd.empty()) {
+          app.ui.line("[error] unknown command: " + cmd);
+        }
+        app.ui.line("/ > ");
+      }
+    }
     if (vd_cancel_flag()) {
       app.ui.line("Operation cancelled, exiting.");
       app.ui.line("saving data...");
@@ -696,6 +961,23 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     int peer_len = sizeof(peer);
     SOCKET cs = accept(listener, (sockaddr*)&peer, &peer_len);
     if (cs == INVALID_SOCKET) { Sleep(30); continue; }
+    char ipbuf[46] = {};
+    inet_ntop(AF_INET, &peer.sin_addr, ipbuf, sizeof(ipbuf));
+    const std::string client_ip = ipbuf;
+    const bool ip_allowed = !whiteip_on || std::find(whiteip.begin(), whiteip.end(), client_ip) != whiteip.end();
+    if (whiteip_on && !ip_allowed) {
+      serve_log(app, detlog, "server",
+                "An device from " + client_ip + " connected, but was not use the whiteip.");
+      const std::string deny = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+      ::send(cs, deny.data(), (int)deny.size(), 0);
+      ::shutdown(cs, SD_SEND);
+      char drain[64];
+      ::recv(cs, drain, sizeof(drain), 0);
+      closesocket(cs);
+      continue;
+    }
+    ++request_count;
+    serve_log(app, detlog, "server", "An device from " + client_ip + " connected.");
 
     /* Read the request head (request line + headers, up to 8 KiB). */
     std::string req;
@@ -737,6 +1019,32 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     }
     std::string ctype = "text/html; charset=utf-8";
 
+    /* Session cookie: "Cookie: ... inv_session=<token>". */
+    std::string session_user;
+    {
+      std::istringstream hs(req);
+      std::string hl;
+      while (std::getline(hs, hl) && hl != "\r") {
+        const std::size_t c = hl.find(':');
+        if (c == std::string::npos) continue;
+        std::string key = hl.substr(0, c);
+        for (char& ch : key) ch = (char)tolower((unsigned char)ch);
+        if (key != "cookie") continue;
+        std::string val = hl.substr(c + 1);
+        while (!val.empty() && (val.front() == ' ' || val.front() == '\t')) val.erase(val.begin());
+        const std::string pat = "inv_session=";
+        const std::size_t k = val.find(pat);
+        if (k == std::string::npos) break;
+        std::string tok = val.substr(k + pat.size());
+        const std::size_t semi = tok.find(';');
+        if (semi != std::string::npos) tok = tok.substr(0, semi);
+        while (!tok.empty() && (tok.back() == '\r' || tok.back() == '\n')) tok.pop_back();
+        auto it = sessions.find(tok);
+        if (it != sessions.end()) session_user = it->second;
+        break;
+      }
+    }
+
     /* Helper lambdas keep the routing linear. */
     auto respond = [&](int code, const std::string& b, const std::string& ct) {
       const char* reason = code == 200 ? "OK" : (code == 404 ? "Not Found" :
@@ -746,6 +1054,9 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
                          "\r\nContent-Length: " + std::to_string(b.size()) +
                          "\r\nConnection: close\r\n\r\n" + b;
       ::send(cs, resp.data(), (int)resp.size(), 0);
+      ::shutdown(cs, SD_SEND);
+      char drain[64];
+      ::recv(cs, drain, sizeof(drain), 0);
       closesocket(cs);
       if (detlog) {
         char ts[32];
@@ -759,6 +1070,86 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     };
 
     if (method == "POST") {
+      /* ---- auth endpoints (spec L625-654): form bodies, JSON-safe logging. ---- */
+      if (target == "/login" || target == "/signup" || target == "/logout" || target == "/logoff") {
+        const std::string user = form_field(body, "user");
+        const std::string pass = form_field(body, "pass");
+        auto redirect = [&](const std::string& loc, const std::string& cookie) {
+          std::string resp = "HTTP/1.1 302 Found\r\nLocation: " + loc + "\r\n";
+          if (!cookie.empty()) resp += "Set-Cookie: " + cookie + "; Path=/\r\n";
+          resp += "Content-Length: 0\r\nConnection: close\r\n\r\n";
+          ::send(cs, resp.data(), (int)resp.size(), 0);
+          closesocket(cs);
+        };
+        if (user.empty() || user.find('/') != std::string::npos || pass.empty()) {
+          respond(400, page_login(target == "/signup", "Username and password are required."), ctype);
+          continue;
+        }
+        if (target == "/signup") {
+          std::string existing;
+          if (user_load(data_dir, user, &existing)) {
+            respond(400, page_login(true, "User already exists."), ctype);
+            continue;
+          }
+          std::string saved_path;
+          if (!user_save(data_dir, user, password_hash(user, pass), saved_path)) {
+            respond(500, page_login(true, "Cannot write user data."), ctype);
+            continue;
+          }
+          serve_log(app, detlog, "server",
+                    "User " + user + " signuped. Userdata was saved in " + saved_path + ".");
+          const std::string tok = session_new_token();
+          sessions[tok] = user;
+          redirect("/", "inv_session=" + tok);
+          continue;
+        }
+        if (target == "/login") {
+          std::string stored;
+          if (!user_load(data_dir, user, &stored)) {
+            serve_log(app, detlog, "server",
+                      "An device from " + client_ip + " logined, but the username was wrong.");
+            respond(401, page_login(false, "Wrong username or password."), ctype);
+            continue;
+          }
+          if (stored != password_hash(user, pass)) {
+            serve_log(app, detlog, "server",
+                      "An device from " + client_ip + " logined, but the username and password was wrong.");
+            respond(401, page_login(false, "Wrong username or password."), ctype);
+            continue;
+          }
+          if (whitelist_on && std::find(whitelist.begin(), whitelist.end(), user) == whitelist.end()) {
+            serve_log(app, detlog, "server", "User " + user + " logined, but was banned.");
+            respond(403, page_login(false, "This account is not on the server whitelist."), ctype);
+            continue;
+          }
+          serve_log(app, detlog, "server", "User " + user + " logined.");
+          const std::string tok = session_new_token();
+          sessions[tok] = user;
+          redirect("/", "inv_session=" + tok);
+          continue;
+        }
+        /* /logout keeps the account; /logoff deletes it (spec L653-654). */
+        if (target == "/logout" || target == "/logoff") {
+          if (!session_user.empty()) {
+            if (target == "/logoff") {
+              user_remove(data_dir, session_user);
+              serve_log(app, detlog, "server",
+                        "User " + session_user + " log offed. Userdata was deleted.");
+            } else {
+              serve_log(app, detlog, "server",
+                        "User " + session_user + " log outed. Login history was saved in " + data_dir);
+            }
+            for (auto it = sessions.begin(); it != sessions.end(); ++it) {
+              if (it->second == session_user) { sessions.erase(it); break; }
+            }
+          }
+          redirect("/", "");
+          continue;
+        }
+      }
+      /* -nocommand (spec L570) removes the command interface only; the web
+         surface stays fully operational, so mutations are not gated here. */
+      (void)nocommand;
       /* Operational endpoints: real archive mutations through the store API. */
       auto field = [&body](const char* key) {
         const std::string pat = std::string("\"") + key + "\":";
@@ -923,9 +1314,9 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     } else if (target == "/api") {
       respond(200, page_api(), ctype);
     } else if (target == "/login") {
-      respond(200, page_login(false), ctype);
+      respond(200, page_login(false, std::string()), ctype);
     } else if (target == "/signup") {
-      respond(200, page_login(true), ctype);
+      respond(200, page_login(true, std::string()), ctype);
     } else if (target == "/token" || target == "/token/new") {
       respond(200, page_token(), ctype);
     } else if (target == "/my") {

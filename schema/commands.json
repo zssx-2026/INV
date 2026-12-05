@@ -1030,6 +1030,46 @@
       "tr-cn": "發布的分支（默認 /）",
       "am-en": "Branch to publish (default /)"
      }
+    },
+    {
+     "flag": "-data",
+     "arg": "<path>",
+     "summary": {
+      "en": "User data directory (default ./.inv/server/data/<archive id>)",
+      "zh-cn": "用户数据目录（默认 ./.inv/server/data/<archive id>）",
+      "tr-cn": "用戶數據目錄（默認 ./.inv/server/data/<archive id>）",
+      "am-en": "User data directory (default ./.inv/server/data/<archive id>)"
+     }
+    },
+    {
+     "flag": "-whiteip{...}",
+     "arg": "",
+     "summary": {
+      "en": "IP whitelist: comma list or .json file; other IPs get 403",
+      "zh-cn": "IP 白名单：逗号列表或 .json 文件；其余 IP 返回 403",
+      "tr-cn": "IP 白名單：逗號列表或 .json 文件；其餘 IP 返回 403",
+      "am-en": "IP whitelist: comma list or .json file; other IPs get 403"
+     }
+    },
+    {
+     "flag": "-whitelist{...}",
+     "arg": "",
+     "summary": {
+      "en": "Username whitelist: comma list or .json file; others are banned at login",
+      "zh-cn": "用户名白名单：逗号列表或 .json 文件；其余登录时被拒",
+      "tr-cn": "用戶名白名單：逗號列表或 .json 文件；其餘登錄時被拒",
+      "am-en": "Username whitelist: comma list or .json file; others are banned at login"
+     }
+    },
+    {
+     "flag": "-detlog",
+     "arg": "",
+     "summary": {
+      "en": "Detailed access and security log",
+      "zh-cn": "详细访问与安全日志",
+      "tr-cn": "詳細訪問與安全日誌",
+      "am-en": "Detailed access and security log"
+     }
     }
    ]
   },
