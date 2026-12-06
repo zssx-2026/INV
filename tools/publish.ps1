@@ -209,6 +209,19 @@ function New-Release {
   return (Read-Response $resp)
 }
 
+function Edit-Release {
+  param([int]$ReleaseId, [string]$Name)
+  $payload = @{ name = $Name }
+  $json = $payload | ConvertTo-Json -Depth 5
+  $content = New-Object System.Net.Http.StringContent($json, [System.Text.Encoding]::UTF8, 'application/json')
+  # .NET Framework 4.x exposes no HttpMethod.Patch, so build one by hand.
+  $patchMethod = New-Object System.Net.Http.HttpMethod('PATCH')
+  $req = New-Object System.Net.Http.HttpRequestMessage($patchMethod, ($apiBase + '/releases/' + $ReleaseId))
+  $req.Content = $content
+  $resp = $client.SendAsync($req).GetAwaiter().GetResult()
+  return (Read-Response $resp)
+}
+
 function Get-Assets {
   param([int]$ReleaseId)
   $req = New-Object System.Net.Http.HttpRequestMessage([System.Net.Http.HttpMethod]::Get, ($apiBase + '/releases/' + $ReleaseId + '/assets?per_page=100'))
@@ -274,9 +287,22 @@ Write-Log ('existing assets: ' + $existingAssets.Count)
 # belongs to this very version. Refuse to touch a release whose title names a
 # different version (a hand-made or legacy tag would otherwise get clobbered).
 $relTitle = [string](Get-JsonProp $release 'name')
-if ($relTitle -match '\d+\.\d+\.\d+' -and $relTitle -notmatch [regex]::Escape($expectedVersion)) {
+if ($Tag -ne 'inv' -and $relTitle -match '\d+\.\d+\.\d+' -and $relTitle -notmatch [regex]::Escape($expectedVersion)) {
   Write-Log ('PUBLISH_RESULT=FAIL tag ' + $Tag + ' belongs to "' + $relTitle + '", not version ' + $expectedVersion)
   exit 3
+}
+
+# Stable channel: the "inv" release always describes the newest stable build, so
+# its title carries an older version after every upgrade. Retitle it instead of
+# refusing - the assets below are replaced one by one and the version guard above
+# still protects per-version tags.
+if ($Tag -eq 'inv' -and $relTitle -ne $releaseName) {
+  $patch = Edit-Release -ReleaseId $releaseId -Name $releaseName
+  if ($patch.Status -ne 200) {
+    Write-Log ('PUBLISH_RESULT=FAIL retitle status=' + $patch.Status)
+    exit 3
+  }
+  Write-Log ('retitled       : "' + $relTitle + '" -> "' + $releaseName + '"')
 }
 
 # ---------------------------------------------------------------------------

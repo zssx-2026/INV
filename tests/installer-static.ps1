@@ -179,17 +179,23 @@ foreach ($f in $psFiles) {
 }
 Write-Check 'powershell scripts parse' ($psFiles.Count -gt 0 -and $parseBad.Count -eq 0) ('' + $psFiles.Count + ' file(s); ' + ($parseBad -join '; '))
 
-# --- 2. inv.nsi present and UTF-8 BOM --------------------------------------
+# --- 2. inv.nsi present and text BOM ---------------------------------------
 $nsiExists = Test-Path -LiteralPath $nsi
 Write-Check 'installer/inv.nsi present' $nsiExists $nsi
 $bomOk = $false
 $nsiText = ''
 if ($nsiExists) {
   $bytes = [System.IO.File]::ReadAllBytes($nsi)
-  $bomOk = ($bytes.Length -gt 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF)
-  $nsiText = [System.IO.File]::ReadAllText($nsi, [System.Text.Encoding]::UTF8)
+  # makensis reads a BOM-less script as ACP, so translated LangStrings must live in a
+  # BOM-carrying file: UTF-16LE (FF FE, the encoding NSIS itself writes) or UTF-8 (EF BB BF).
+  $bomOk = ($bytes.Length -gt 3 -and (($bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) -or ($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE)))
+  if ($bytes.Length -gt 3 -and $bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) {
+    $nsiText = [System.Text.Encoding]::Unicode.GetString($bytes, 2, $bytes.Length - 2)
+  } else {
+    $nsiText = [System.IO.File]::ReadAllText($nsi, [System.Text.Encoding]::UTF8)
+  }
 }
-Write-Check 'inv.nsi has UTF-8 BOM' $bomOk ('required by makensis for the translated LangStrings')
+Write-Check 'inv.nsi text BOM (UTF-8/UTF-16LE)' $bomOk ('required by makensis for the translated LangStrings')
 
 # --- 3. required NSIS directives ------------------------------------------
 $required = @(

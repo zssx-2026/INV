@@ -21,6 +21,13 @@ const std::vector<SettingDef>& make_defs() {
       {"lang", SettingType::String, "en", 0, 0, 0.0, 0.0, false, "help.set.lang"},
       {"defult_remote_basic_url", SettingType::String, "https://github.com", 0, 0, 0.0, 0.0, false,
        "help.set.defult_remote_basic_url"},
+      {"ctrlc_restart_input", SettingType::Bool, "true", 0, 0, 0.0, 0.0, false,
+       "help.set.ctrlc_restart_input"},
+      /* 0.7.0: default dialect of the Inv Shell prompt (cmd or powershell). */
+      {"shell_mode", SettingType::String, "cmd", 0, 0, 0.0, 0.0, false, "help.set.shell_mode"},
+      {"profile_path", SettingType::String, "", 0, 0, 0.0, 0.0, false, "help.set.profile_path"},
+      {"temp_path", SettingType::String, "", 0, 0, 0.0, 0.0, false, "help.set.temp_path"},
+      {"data_path", SettingType::String, "", 0, 0, 0.0, 0.0, false, "help.set.data_path"},
       {"url_", SettingType::String, "", 0, 0, 0.0, 0.0, true, "help.set.url"},
   };
   return defs;
@@ -200,6 +207,23 @@ void Settings::set(const std::string& key, const std::string& value) {
         v = trim(v);
         while (!v.empty() && v.back() == '/') v.pop_back();
         if (!looks_like_url(v)) throw invalid(key, value, "expected http(s) url");
+      } else if (key == "temp_path" || key == "data_path" || key == "profile_path") {
+        /* path settings: empty = restore the default; otherwise absolute folder */
+        v = trim(v);
+        if (!v.empty()) {
+          v = fs::absolute(v);
+          if (key == "profile_path" && v.size() > 11 && v.substr(v.size() - 11) != "/.invprofile" &&
+              v.substr(v.size() - 11) != "\\.invprofile") {
+            v = fs::join(v, ".invprofile");
+          }
+          fs::mkdirs(v);
+        }
+      } else if (key == "shell_mode") {
+        v = to_lower(trim(v));
+        if (v == "ps" || v == "powershell") v = "powershell";
+        if (v != "cmd" && v != "powershell") {
+          throw invalid(key, value, "shell_mode must be cmd or powershell");
+        }
       } else if (d->dynamic) {
         v = trim(v);
         if (!looks_like_url(v)) throw invalid(key, value, "expected http(s) url");

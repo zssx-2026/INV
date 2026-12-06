@@ -1430,6 +1430,108 @@
    "zh-cn": "对象哈希不符",
    "tr-cn": "對象哈希不符",
    "am-en": "Object hash mismatch"
+  },
+  "list.tree.snap": {
+   "en": "snapshot",
+   "zh-cn": "快照",
+   "tr-cn": "快照",
+   "am-en": "snapshot"
+  },
+  "info.env": {
+   "en": "Archive environment:",
+   "zh-cn": "归档环境：",
+   "tr-cn": "歸檔環境：",
+   "am-en": "Archive environment:"
+  },
+  "info.archive": {
+   "en": "Archive",
+   "zh-cn": "归档",
+   "tr-cn": "歸檔",
+   "am-en": "Archive"
+  },
+  "info.root": {
+   "en": "Root",
+   "zh-cn": "根目录",
+   "tr-cn": "根目錄",
+   "am-en": "Root"
+  },
+  "info.data": {
+   "en": "Data",
+   "zh-cn": "数据目录",
+   "tr-cn": "資料目錄",
+   "am-en": "Data"
+  },
+  "info.layout": {
+   "en": "Layout",
+   "zh-cn": "布局版本",
+   "tr-cn": "版面版本",
+   "am-en": "Layout"
+  },
+  "info.type": {
+   "en": "Type",
+   "zh-cn": "类型",
+   "tr-cn": "類型",
+   "am-en": "Type"
+  },
+  "info.branches": {
+   "en": "Branches",
+   "zh-cn": "分支数",
+   "tr-cn": "分支數",
+   "am-en": "Branches"
+  },
+  "info.head": {
+   "en": "Head",
+   "zh-cn": "头指针",
+   "tr-cn": "頭指針",
+   "am-en": "Head"
+  },
+  "info.files": {
+   "en": "Files",
+   "zh-cn": "文件数",
+   "tr-cn": "檔案數",
+   "am-en": "Files"
+  },
+  "info.objects": {
+   "en": "Objects",
+   "zh-cn": "对象",
+   "tr-cn": "物件",
+   "am-en": "Objects"
+  },
+  "info.changes": {
+   "en": "Changes",
+   "zh-cn": "变更",
+   "tr-cn": "變更",
+   "am-en": "Changes"
+  },
+  "info.cache": {
+   "en": "Cache",
+   "zh-cn": "缓存目录",
+   "tr-cn": "緩存目錄",
+   "am-en": "Cache"
+  },
+  "info.lang": {
+   "en": "Language",
+   "zh-cn": "语言",
+   "tr-cn": "語言",
+   "am-en": "Language"
+  },
+  "name.same": {
+   "en": "The archive already carries this name.",
+   "zh-cn": "归档已经使用这个名称。",
+   "tr-cn": "歸檔已經使用這個名稱。",
+   "am-en": "The archive already carries this name."
+  },
+  "name.branch": {
+   "en": "Archive renamed to {1}. Names are carried by the archive itself: {2}.",
+   "zh-cn": "归档已重命名为 {1}。名称由归档本身携带：{2}。",
+   "tr-cn": "歸檔已重命名為 {1}。名稱由歸檔本身攜帶：{2}。",
+   "am-en": "Archive renamed to {1}. Names are carried by the archive itself: {2}."
+  },
+  "status.heads": {
+   "en": "Heads",
+   "zh-cn": "头指针",
+   "tr-cn": "頭指針",
+   "am-en": "Heads"
   }
  }
 }

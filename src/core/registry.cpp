@@ -67,7 +67,10 @@ bool parse_entry(const Json& j, RegistryEntry* out) {
 
 }  // namespace
 
-std::string registry_dir(const std::string& root) { return fs::join(root, kRegistryDir); }
+/* Since the archive layout v2 every byte of an archive lives in <root>/.inv,
+   and the workspace registry lives in that same folder (kRegistryDir is counted
+   from the archive data dir for older trees). */
+std::string registry_dir(const std::string& root) { return fs::join(root, ".inv"); }
 
 bool workspace_initialized(const std::string& root) {
   return !root.empty() && fs::is_dir(registry_dir(root));

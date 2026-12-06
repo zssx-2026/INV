@@ -32,6 +32,15 @@ struct Snapshot {
   std::vector<Entry> entries;
 };
 
+/* Archive layout version (spec: every archive byte lives under <root>/.inv).
+   v1 = the flat layout shipped up to 0.5.x (meta.json, objects/, branches/,
+        history.jsonl, head.json straight in <root>); it is still read and is
+        migrated in place on first open by upgrade().
+   v2 = the .inv layout: <root>/.inv/{meta.json,objects,branches,history.jsonl,
+        head.json}. Archives from 0.5.0 snapshot 3 on are opened as v2 and
+        upgraded to the current writer when their layout version is older. */
+constexpr int kLayoutCurrent = 2;
+
 struct BranchInfo {
   std::string id;
   std::string path;      /* canonical: /branches/a/b */
@@ -58,6 +67,9 @@ class ObjectStore {
   bool has(const std::string& sha) const;
   u64 stored_size(const std::string& sha) const;
   std::string object_path(const std::string& sha) const;
+  /* Pre-v2 flat layout location (<root>/objects/ab/cd/<sha>); empty when the
+     store already is the flat archive root. */
+  std::string legacy_object_path(const std::string& sha) const;
   std::vector<std::string> all_objects() const;
   void erase(const std::string& sha);
   void gc(const std::set<std::string>& live);
@@ -71,8 +83,18 @@ class ObjectStore {
 class Archive {
  public:
   static bool looks_like_archive(const std::string& root);
+  /* "<root>/.inv" — where every archive byte lives since layout v2. */
+  static std::string data_dir(const std::string& root);
   static Archive create(const std::string& root, const std::string& name, ArchiveType type);
   static Archive open(const std::string& root);
+  /* Layout version on disk: v2 when the archive lives in .inv, else v1 (legacy
+     flat layout) or 0 when this is not an archive at all. */
+  static int layout_version(const std::string& root);
+  /* Migrates a v1/lower-layout archive in place to kLayoutCurrent. Emits the
+     spec banner ("Updating archive" + animated dots, then "Update done.") when
+     ui is not null. Returns the number of files moved. */
+  int upgrade(class Emitter* ui = nullptr);
+  std::string data_root() const { return fs::join(root_, ".inv"); }
 
   const std::string& root() const { return root_; }
   const std::string& name() const { return name_; }
@@ -80,6 +102,7 @@ class Archive {
   i64 created_ms() const { return created_ms_; }
   ArchiveType type() const { return type_; }
   void set_type(ArchiveType t);
+  void set_name(const std::string& name);
   ObjectStore& objects() { return objects_; }
   const ObjectStore& objects() const { return objects_; }
 
@@ -92,9 +115,19 @@ class Archive {
   /* Snapshots */
   std::optional<Snapshot> head(const std::string& path) const;
   std::optional<Snapshot> snapshot_at(const std::string& path, i64 seq) const;
+  /* Drop one historical snapshot (the head stays); returns false when the
+     branch or the sequence does not exist. */
+  bool remove_snapshot(const std::string& path, i64 seq);
   std::vector<Snapshot> history(const std::string& path, std::size_t limit = 0) const;
   std::string commit(const std::string& path, const std::vector<Entry>& entries,
                      const std::string& message);
+  /* 0.6.4: commit <entries> to <path>. Entries that come from a directory
+     scan also carry "dir" (the working directory they were read from); the
+     commit remembers "dir" so a later scan_working_tree(<dir>) diffs against
+     this commit - the commit paths are relative to <path>, which for a
+     sub-directory workspace is not what the scan of <dir> produces. */
+  std::string commit(const std::string& path, const std::vector<Entry>& entries,
+                     const std::string& message, const std::string& dir);
 
   /* Materialize a snapshot into a directory (rollback/compact/clone).
      phase is the progress event name the shell renders a bar for. */
@@ -106,7 +139,7 @@ class Archive {
      of the returned entries are modifications of known files). */
   std::vector<Entry> scan_working_tree(const std::string& root,
                                        std::vector<std::string>* deleted,
-                                       std::set<std::string>* added = nullptr) const;
+                                       std::set<std::string>* added = nullptr);
 
   void save_meta();
   void reload();
@@ -122,6 +155,21 @@ class Archive {
   i64 created_ms_ = 0;
   std::vector<BranchInfo> branches_;
   ObjectStore objects_;
+  bool root_matches_cache(const std::string& base) const;
+  Snapshot cached_snapshot() const;
+  /* 0.6.4: entries of the working tree committed last by commit_working_tree. */
+  std::vector<Entry> cached_working_tree;
+  std::string cached_working_tree_root;
+  std::string cached_snapshot_path;
+  /* 0.6.4: directory each branch was committed from and the committed entries
+     per branch; together they form the diff baseline (see committed_tree). */
+  std::map<std::string, std::string> commit_dirs_;
+  std::map<std::string, std::vector<Entry>> cached_entries_;
+  static bool same_dir(const std::string& a, const std::string& b);
+  static std::string rel_under(const std::string& base, const std::string& dir);
+  std::vector<Entry> committed_tree(const std::string& base, const std::string& base_branch,
+                                    bool* exact) const;
+  std::vector<Entry> cached_entries_for(const std::string& branch) const;
   Json extra_;
 };
 

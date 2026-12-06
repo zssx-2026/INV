@@ -47,6 +47,27 @@ foreach ($sub in @("web\pages", "data")) {
     Copy-Item -Recurse -Force $srcSub (Split-Path -Parent $dstSub)
   }
 }
+# MinGW runtime DLL: vanadium.dll imports libwinpthread-1.dll. Windows only
+# resolves a DLL's own imports from the loader search path, NOT from the
+# importing DLL's directory, so this file must sit next to vanade.exe (or in a
+# directory on PATH). Without it every install dies with
+# "[error] Vanadium kernel not found." because LoadLibraryW returns 126.
+$cxx = $env:VD_CXX
+if (-not $cxx) {
+  $cache = Join-Path $Root "build\cmake\CMakeCache.txt"
+  if (Test-Path $cache) {
+    $line = Select-String -LiteralPath $cache -Pattern '^CMAKE_CXX_COMPILER:FILEPATH=' | Select-Object -First 1
+    if ($line) { $cxx = ($line.Line -split '=', 2)[1] }
+  }
+}
+$pthread = Join-Path $Dist "libwinpthread-1.dll"
+if ($cxx -and (Test-Path $cxx)) {
+  $cand = Join-Path (Split-Path -Parent $cxx) "libwinpthread-1.dll"
+  if (Test-Path $cand) { Copy-Item -Force $cand $pthread }
+}
+if (-not (Test-Path $pthread)) { Write-Output "MISSING libwinpthread-1.dll"; $fail++ }
+else { Write-Output ("RUNTIME libwinpthread-1.dll " + (Get-Item $pthread).Length + " " + (Get-FileHash -Algorithm SHA256 $pthread).Hash.ToLower()) }
+
 Set-Content -Path (Join-Path $Dist "VERSION") -Value $Version -NoNewline
 
 # Product icon (referenced by installer Icon/UniconIcon).
@@ -56,7 +77,7 @@ Write-Output ("DIST_VERSION=" + $Version)
 
 # Completeness gate: the payload must contain the jar AND the runtime, or the
 # portable build silently loses the Java sidecar.
-$required = @("inv.exe", "vanadium.dll", "VERSION", "inv.ico", "java\vanadium-report.jar", "java\runtime\bin\java.exe")
+$required = @("inv.exe", "vanadium.dll", "VERSION", "inv.ico", "libwinpthread-1.dll", "java\vanadium-report.jar", "java\runtime\bin\java.exe")
 foreach ($rel in $required) {
   if (-not (Test-Path (Join-Path $Dist $rel))) { Write-Output ("MISSING dist\" + $rel); $fail++ }
 }
@@ -70,7 +91,7 @@ $Zip = Join-Path $Dist "inv-win64.zip"
 if (Test-Path $Zip) { Remove-Item -Force $Zip }
 $Staging = Join-Path $env:TEMP ("inv-zip-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Force -Path $Staging | Out-Null
-foreach ($item in @("vanade.exe", "vanade.dll", "update.exe", "core\vanadium.dll", "VERSION")) {
+foreach ($item in @("vanade.exe", "vanade.dll", "update.exe", "libwinpthread-1.dll", "core\vanadium.dll", "VERSION")) {
   $dstItem = Join-Path $Staging $item
   New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dstItem) | Out-Null
   Copy-Item -Force (Join-Path $Dist $item) $dstItem

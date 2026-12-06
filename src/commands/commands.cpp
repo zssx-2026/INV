@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.6.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.6.6";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -42,7 +42,15 @@ Archive open_here(App& app, const std::string& start = std::string()) {
   const std::string base = start.empty() ? app.cwd : start;
   const std::string root = find_archive_root(base);
   if (root.empty()) fail(3100, msg("store.not_archive"), fs::absolute(base));
-  return Archive::open(root);
+  /* 0.6.4: the archive a command resolved is the archive the process works in
+     for this run. reg used to re-read only <cwd>/.inv, so "open a folder, then
+     register it" needed an extra cd (acceptance step7); remember it instead. */
+  app.entered_archive = root;
+  Archive a = Archive::open(root);
+  /* Spec: an archive written by an older version is migrated to the current
+     layout on first use, prompting "Updating archive." .. "Update done." */
+  if (Archive::layout_version(root) < kLayoutCurrent) a.upgrade(&app.ui);
+  return a;
 }
 
 std::string default_settings_path(const App& app) { return fs::join(app.home, "settings.json"); }
@@ -66,8 +74,8 @@ std::string short_sha(const std::string& sha, std::size_t n = 12) {
 
 /* File tree of one branch snapshot, indented by depth. */
 void print_file_tree(App& app, const Archive& a, const std::string& branch_path, int max_depth,
-                     bool line_mode) {
-  auto snap = a.head(branch_path);
+                     bool line_mode, i64 want_seq = -1, const std::string& shown_path = std::string()) {
+  auto snap = want_seq > 0 ? a.snapshot_at(branch_path, want_seq) : a.head(branch_path);
   if (!snap) {
     app.ui.line(msgf("store.no_snapshot", branch_path));
     return;
@@ -121,7 +129,8 @@ void print_file_tree(App& app, const Archive& a, const std::string& branch_path,
     const std::size_t w = static_cast<std::size_t>(gen::text_width(r.label));
     if (w > widest) widest = w;
   }
-  app.ui.line(branch_path + (snap->entries.empty() ? "  (empty)" : ""));
+  app.ui.line((shown_path.empty() ? branch_path : shown_path) +
+              (snap->entries.empty() ? "  (empty)" : ""));
   for (const auto& r : rows) {
     std::string line = r.label;
     const std::size_t w = static_cast<std::size_t>(gen::text_width(r.label));
@@ -131,6 +140,11 @@ void print_file_tree(App& app, const Archive& a, const std::string& branch_path,
     }
     app.ui.line(line);
   }
+}
+
+void print_snapshot_files(App& app, const Archive& a, const std::string& branch_path, i64 seq,
+                         const std::string& shown) {
+  print_file_tree(app, a, branch_path, -1, false, seq, shown);
 }
 
 void print_branch_tree(App& app, const Archive& a, bool tree, bool releases, int max_depth,
@@ -160,6 +174,35 @@ void print_branch_tree(App& app, const Archive& a, bool tree, bool releases, int
   auto kind_of = [](const BranchInfo& b) -> const char* {
     return b.head_seq == 0 ? msg("list.tree.node") : msg("list.tree.branch");
   };
+  /* Snapshots: /snapshots/<branch>/@<seq> lists every historical state the
+     archive really holds (head excluded — that one is the branch itself). */
+  struct SnapRow { std::string path; };
+  std::vector<SnapRow> snaps;
+  {
+    std::vector<BranchInfo> sorted = all;
+    std::sort(sorted.begin(), sorted.end(), [](const BranchInfo& x, const BranchInfo& y) {
+      return x.path < y.path;
+    });
+    /* Root-branch snapshots are shown too: "/" exists as soon as the
+       workspace itself is registered and committed (0.6.4), so skipping it
+       hid the archive's own history. */
+    std::set<std::string> snap_seen;
+    for (const auto& b : sorted) {
+      for (i64 seq = 1; seq <= b.head_seq; ++seq) {
+        const auto snap = a.snapshot_at(b.path, seq);
+        if (!snap) break;
+        /* The root branch is named after the archive, so its snapshots hang
+           off the archive name instead of a bare "/snapshots//@1"; when the
+           workspace branch carries the same short name the two rows collapse
+           into one (same label), so dedupe on the shown path. */
+        const std::string snap_owner = b.path == "/" ? a.name() : b.name;
+        const std::string shown = "/snapshots/" + snap_owner + "/@" + std::to_string(seq);
+        if (!snap_seen.insert(shown).second) continue;
+        snaps.push_back({shown});
+      }
+    }
+  }
+  const bool show_snaps = !snaps.empty();
   if (sys_only) {
     /* System namespaces only: branch store + registry + release channels. */
     app.ui.line(std::string("branches ") + msg("list.tree.node") + " /branches/");
@@ -217,7 +260,6 @@ void print_branch_tree(App& app, const Archive& a, bool tree, bool releases, int
       w_kind = std::max(w_kind, std::strlen(kind));
     };
     push_row("/", msg("list.tree.main"), "/");
-    push_row("branches", msg("list.tree.node"), "/branches/");
     for (const auto& b : all) {
       if (b.path == "/") continue;
       push_row(b.name, b.head_seq == 0 ? msg("list.tree.node") : msg("list.tree.branch"), b.path + (b.head_seq == 0 ? "/" : ""));
@@ -227,6 +269,14 @@ void print_branch_tree(App& app, const Archive& a, bool tree, bool releases, int
     push_row("v1.0", msg("list.tree.branch"), "/releases/tag/v1.0");
     push_row("rawdata", msg("list.tree.node"), "/releases/rawdata/");
     push_row("v1.0", msg("list.tree.branch"), "/releases/rawdata/v1.0");
+    if (show_snaps) {
+      push_row("snapshots", msg("list.tree.node"), "/snapshots/");
+      for (const auto& s : snaps) {
+        const std::string rest = s.path.substr(std::string("/snapshots/").size());
+        const std::string dir = rest.substr(0, rest.find('/'));
+        push_row(dir + rest.substr(rest.find('/')), msg("list.tree.snap"), s.path);
+      }
+    }
     for (const auto& r : rows) {
       std::string name = r[0];
       std::string kind = r[1];
@@ -241,26 +291,43 @@ void print_branch_tree(App& app, const Archive& a, bool tree, bool releases, int
     return;
   }
   /* Tree form: (系统分支) markers, releases namespaces unfolded. */
-  app.ui.line("/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.sys")) + std::string(msg("list.paren.r")));
-  app.ui.line("  branches/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.sys")) + std::string(msg("list.paren.r")));
+  app.ui.line("/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.main")) + std::string(msg("list.paren.r")));
   for (const auto& b : all) {
     if (b.path == "/") continue;
     const std::string rel = b.path.substr(1);
     const std::size_t depth = static_cast<std::size_t>(std::count(rel.begin(), rel.end(), '/')) + 1;
     if (max_depth >= 0 && static_cast<int>(depth) > max_depth) continue;
     std::string line;
-    for (std::size_t i = 0; i < depth; ++i) line += "    ";
-    line += b.name;
+    /* Branch tree: two spaces per level below the "branches/" node. */
+    for (std::size_t i = 1; i < depth; ++i) line += "  ";
+    line = std::string(2 + 2 * (depth - 1), ' ') + b.name;
     if (b.head_seq == 0) line += "/";
     line += std::string(msg("list.paren.l")) + std::string(b.head_seq == 0 ? msg("list.tree.node") : msg("list.tree.branch")) + std::string(msg("list.paren.r"));
     app.ui.line(line);
     if (b.head_seq == 0) ++nodes; else ++branches;
   }
-  app.ui.line("  releases/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.releases_note")) + std::string(msg("list.paren.r")));
+  app.ui.line("  releases/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.sys")) + std::string(msg("list.paren.r")));
   app.ui.line("    tag/");
   app.ui.line("      v1.0");
   app.ui.line("    rawdata/");
   app.ui.line("      v1.0");
+  if (show_snaps) {
+    app.ui.line("  snapshots/" + std::string(msg("list.paren.l")) + std::string(msg("list.tree.node")) +
+                std::string(msg("list.paren.r")));
+    /* One directory line per branch, its snapshots as @<seq> rows — exactly how
+       the spec names them ("/snapshots/<name>/@<num>"). */
+    std::string last;
+    for (const auto& s : snaps) {
+      const std::string rest = s.path.substr(std::string("/snapshots/").size());
+      const std::string dir = rest.substr(0, rest.find('/'));
+      if (dir != last) {
+        last = dir;
+        app.ui.line("    " + dir + "/");
+      }
+      app.ui.line("      @" + rest.substr(rest.rfind('@') + 1) + std::string(msg("list.paren.l")) +
+                  std::string(msg("list.tree.snap")) + std::string(msg("list.paren.r")));
+    }
+  }
   app.ui.line("list " + std::to_string(nodes) + " nodes, " + std::to_string(branches) + " branches.");
 }
 
@@ -421,10 +488,53 @@ std::string build_stamp_utc8() {
 /* Spec (m04790): version banner, provenance, channel, timestamps and links.
    The release stamp is baked at compile time so repeated runs of the same
    build print the same values. */
-int cmd_info(App& app, const std::vector<std::string>&) {
+int cmd_info(App& app, const std::vector<std::string>& args) {
+  const std::vector<std::string> pos = positionals(args);
   const std::string v = kVersion;
   app.ui.line("INV " + v);
   app.ui.line("Made by Infinity.Inc");
+  /* Spec: "info 里面需要看到"下面"的环境" — the archive the command was
+     invoked in (root, data home, cache home, layout) plus its counters. A
+     directory that is not an initialised workspace prints the bare banner. */
+  {
+    const std::string where = fs::absolute(pos.size() > 1 ? pos[1] : app.cwd);
+    if (Archive::looks_like_archive(where)) {
+      Archive a = Archive::open(where);
+      auto h = a.head("/");
+      std::size_t nb = a.branches().size();
+      app.ui.line("");
+      app.ui.line(std::string(msg("info.env")));
+      app.ui.line(std::string(msg("info.archive")) + ": " + a.name());
+      app.ui.line(std::string(msg("info.root")) + ": " + a.root());
+      app.ui.line(std::string(msg("info.data")) + ": " + a.data_root());
+      app.ui.line(std::string(msg("info.layout")) + ": v" + std::to_string(Archive::layout_version(where)));
+      app.ui.line(std::string(msg("info.type")) + ": " + archive_type_name(a.type()));
+      app.ui.line(std::string(msg("info.branches")) + ": " + std::to_string(nb));
+      if (h) {
+        if (h->entries.empty() && h->message == "init") {
+          /* Root head is the empty snapshot "init" writes; the working tree is
+             tracked by the registered branches below '/'. */
+          app.ui.line(std::string(msg("info.head")) + ": " + msg("status.empty"));
+        } else {
+          app.ui.line(std::string(msg("info.head")) + ": @" + std::to_string(h->seq) + " " +
+                      iso_time(h->time_ms) + "  " + h->message);
+          app.ui.line(std::string(msg("info.files")) + ": " + std::to_string(h->entries.size()));
+        }
+      } else {
+        app.ui.line(std::string(msg("info.head")) + ": " + msg("status.empty"));
+      }
+      app.ui.line(std::string(msg("info.objects")) + ": " +
+                  std::to_string(a.objects().all_objects().size()) + " / " +
+                  human_size(static_cast<i64>(a.objects().total_bytes())));
+      std::vector<std::string> deleted;
+      auto changed = a.scan_working_tree(a.root(), &deleted);
+      app.ui.line(std::string(msg("info.changes")) + ": " + std::to_string(changed.size()) + " " +
+                  msg("ui.changed") + ", " + std::to_string(deleted.size()) + " " + msg("ui.deleted"));
+      app.ui.line(std::string(msg("info.cache")) + ": " + app.cache_home);
+      app.ui.line(std::string(msg("info.lang")) + ": " + std::string(lang_code(app.lang)));
+      app.ui.line("");
+    }
+  }
   std::string channel = "Official version";
   if (v.find("snapshot") != std::string::npos) channel = "Snapshot version";
   else if (v.find("-alpha") != std::string::npos || v.find("-beta") != std::string::npos) channel = "Beta version";
@@ -469,6 +579,54 @@ static std::string profile_dir(App& app, const std::string& name) {
   return fs::join(profile_root(app), name);
 }
 
+/* The registry lives next to the profiles when no -path was used, otherwise in
+   the <path>/.invprofile folder the user picked. */
+static std::string profile_reg_path(App& app, const std::string& root) {
+  return fs::join(root.empty() ? profile_root(app) : root, "profiles.json");
+}
+
+/* Adds name to the registry unless it is already listed; keeps the file sorted. */
+static void profile_register(App& app, const std::string& root, const std::string& name) {
+  const std::string file = profile_reg_path(app, root);
+  std::vector<std::string> names;
+  if (fs::is_file(file)) {
+    std::string text = fs::read_file(file);
+    std::size_t p = 0;
+    while (p < text.size()) {
+      const std::size_t q = text.find_first_of("\r\n", p);
+      const std::string line = trim(text.substr(p, q == std::string::npos ? std::string::npos : q - p));
+      if (!line.empty()) names.push_back(line);
+      if (q == std::string::npos) break;
+      p = q + 1;
+    }
+  }
+  bool seen = false;
+  for (const auto& n : names) if (n == name) seen = true;
+  if (!seen) names.push_back(name);
+  std::sort(names.begin(), names.end());
+  std::string out;
+  for (const auto& n : names) out += n + "\n";
+  fs::write_file_atomic(file, out);
+}
+
+static void profile_unregister(App& app, const std::string& root, const std::string& name) {
+  const std::string file = profile_reg_path(app, root);
+  if (!fs::is_file(file)) return;
+  std::vector<std::string> names;
+  std::string text = fs::read_file(file);
+  std::size_t p = 0;
+  while (p < text.size()) {
+    const std::size_t q = text.find_first_of("\r\n", p);
+    const std::string line = trim(text.substr(p, q == std::string::npos ? std::string::npos : q - p));
+    if (!line.empty() && line != name) names.push_back(line);
+    if (q == std::string::npos) break;
+    p = q + 1;
+  }
+  std::string out;
+  for (const auto& n : names) out += n + "\n";
+  fs::write_file_atomic(file, out);
+}
+
 static bool profile_exists(App& app, const std::string& name) {
   return fs::is_dir(profile_dir(app, name));
 }
@@ -504,10 +662,12 @@ int cmd_profile(App& app, const std::vector<std::string>& args) {
   if (name.empty()) fail(1001, std::string(msg("cli.missing_arg")) + ": -name", "");
 
   /* -path stores the profile next to the given folder as /.invprofile. */
+  /* The profile folder is created on demand: -path names the application folder,
+     and inv appends /.invprofile itself (spec 输入.md:936). */
   std::string root;
   if (!path.empty()) {
     const std::string abs = fs::absolute(path);
-    if (!fs::is_dir(abs)) fail(3101, msg("store.no_dir"), abs);
+    if (!fs::is_dir(abs)) fs::mkdirs(abs);
     root = fs::join(abs, ".invprofile");
     fs::mkdirs(root);
   }
@@ -535,8 +695,7 @@ int cmd_profile(App& app, const std::vector<std::string>& args) {
         std::string("{\"name\":\"") + name + "\",\"created\":" +
         std::to_string(now_ms()) + "}");
     profile_phase(app, "profile.reg", "Adding to register table");
-    fs::write_file_atomic(fs::join(root.empty() ? profile_root(app) : root,
-        "profiles.json"), std::string());
+    profile_register(app, root, name);
     app.ui.line("Create done.");
     if (use_after) {
       fs::write_file_atomic(fs::join(app.home, "active_profile"), name);
@@ -555,6 +714,7 @@ int cmd_profile(App& app, const std::vector<std::string>& args) {
       return 1;
     }
     profile_phase(app, "profile.remove", "Removing profile");
+    profile_unregister(app, root, name);
     fs::remove_all(dir);
     app.ui.line("Remove done.");
     return 0;
@@ -607,15 +767,24 @@ int cmd_set(App& app, const std::vector<std::string>& args) {
     app.ui.line("  " + key + " = " + app.settings.get(key));
     return 0;
   }
-  app.settings.set(key, pos[2]);
+  /* A path can contain spaces; rejoin everything after the key so
+     "set data_path D:\My Data\inv" survives the tokenizer. */
+  std::string value = pos[2];
+  for (std::size_t i = 3; i < pos.size(); ++i) value += " " + pos[i];
+  {
+    const std::string reg = app.settings.raw().count(key) ? "" : "";
+    (void)reg;
+  }
+  app.settings.set(key, value);
   save_settings(app);
-  app.ui.line(msgf2("set.saved", key, pos[2]));
+  app.ui.line(msgf2("set.saved", key, value));
   return 0;
 }
 
 int cmd_init(App& app, const std::vector<std::string>& args) {
   std::string target = args.size() > 1 && !starts_with(args[1], "-") ? args[1] : app.cwd;
   target = fs::absolute(target);
+  (void)app;
   if (Archive::looks_like_archive(target)) {
     app.ui.warn(msg("init.exists"));
     /* Pre-.inv archives (or workspaces whose .inv was wiped) would never be
@@ -631,6 +800,9 @@ int cmd_init(App& app, const std::vector<std::string>& args) {
   ArchiveType init_type = ArchiveType::NodeOnly;
   const std::string type_text = opt_value(args, "-type", std::string());
   if (!type_text.empty()) init_type = archive_type_parse(type_text);
+  /* The registry dir is the ".inv" folder itself, and the archive data dir is
+     the very same folder: create it first so Archive::create finds it ready. */
+  ensure_registry_dir(target);
   Archive a = Archive::create(target, fs::filename(target), init_type);
   app.ui.status("init.data", "Creating data folder");
   app.ui.clear_status();
@@ -654,26 +826,55 @@ int cmd_init(App& app, const std::vector<std::string>& args) {
   root_record.registered_ms = now_ms();
   const auto root_branch = a.find("/");
   root_record.id = root_branch ? root_branch->id : std::string();
-  root_record.head_seq = 0;
+  /* 0.6.4: the archive root branch gets its commit at init time, so "/" is a
+     real snapshot the archive holds from the first moment on (list -tree
+     shows /snapshots/<archive>/@1 instead of an empty node). */
+  const std::string root_commit = a.commit("/", std::vector<Entry>(), "init");
+  const auto root_after = a.find("/");
+  root_record.id = root_after ? root_after->id : root_record.id;
+  root_record.head_seq = root_after ? root_after->head_seq : 0;
+  (void)root_commit;
   if (!root_record.id.empty()) {
     std::string reg_err;
     if (!write_registry(target, root_record, &reg_err)) {
       app.ui.warn("registry write failed: " + reg_err);
     }
   }
-  /* Spec output chain (m02304): staged banner then the interactive question.
-     The registry record was written above, so each phase reports in order. */
+  /* Spec output chain (m02304): staged banner then the archive marker. The
+     registry record was written above, so each phase reports in order.
+     0.6.4: the process has already been working inside <target> (see the
+     archive_entry_from_target switch below), so the environment is entered --
+     not offered. Only an explicit "-noenter" keeps the process outside, which
+     is what a batch script that wants to create many archives needs. */
   app.ui.line("Init done. Enter this archive environment?(y/n)");
-  if (!app.yes) {
-    const bool enter = app.ui.prompt("Enter this archive environment?", "y");
-    if (enter) {
-      /* Entering the environment is a shell concern (prompt marker); the CLI
-         records the choice and exits cleanly. */
-      app.ui.line("(INV " + a.name() + ")");
-    } else {
-      return 0;
-    }
+  if (has_flag(args, "-noenter")) {
+    app.ui.line("(INV " + a.name() + ": not entered, use -enter on the next command)");
+    return 0;
   }
+  app.ui.line("(INV " + a.name() + ")");
+  return 0;
+}
+
+int cmd_name(App& app, const std::vector<std::string>& args) {
+  Archive a = open_here(app);
+  const std::vector<std::string> pos = positionals(args);
+  if (pos.size() < 2) {
+    app.ui.line(a.name());
+    return 0;
+  }
+  std::string next = pos[1];
+  for (std::size_t i = 2; i < pos.size(); ++i) next += " " + pos[i];
+  next = trim(next);
+  if (next.empty()) fail(3108, "the archive name must not be empty", std::string());
+  if (next.find('/') != std::string::npos || next.find('\\') != std::string::npos) {
+    fail(3108, "the archive name must not contain a path separator", next);
+  }
+  if (next == a.name()) {
+    app.ui.warn(msg("name.same"));
+    return 0;
+  }
+  a.set_name(next);
+  app.ui.line(msgf2("name.branch", next, a.root()));
   return 0;
 }
 
@@ -697,13 +898,35 @@ int cmd_status(App& app, const std::vector<std::string>& args) {
   app.ui.line(std::string(msg("status.type")) + ": " + archive_type_name(a.type()));
   const std::size_t nb = a.branches().size();
   app.ui.line(std::string(msg("status.branches")) + ": " + std::to_string(nb));
+  /* 0.6.4: "add" commits to /branches/<name> (and every mirrored
+     sub-branch), so looking only at the root branch always said "no
+     snapshot". Report the root head when it has one, then the heads of every
+     branch that carries snapshots. */
   auto h = a.head("/");
+  std::vector<std::pair<std::string, Snapshot>> heads;
+  for (const auto& b : a.branches()) {
+    if (b.is_node || b.head_seq <= 0) continue;
+    auto bh = a.head(b.path);
+    if (!bh) continue;
+    heads.push_back({b.path, *bh});
+  }
   if (h) {
     app.ui.line(std::string(msg("status.head")) + ": @" + std::to_string(h->seq) + " " +
                 iso_time(h->time_ms) + "  " + h->message);
     app.ui.line(std::string(msg("status.files")) + ": " + std::to_string(h->entries.size()));
-  } else {
+  } else if (heads.empty()) {
     app.ui.line(std::string(msg("status.head")) + ": " + msg("status.empty"));
+  }
+  if (!heads.empty()) {
+    app.ui.line(std::string(msg("status.heads")) + ": " + std::to_string(heads.size()));
+    std::size_t shown = 0;
+    for (const auto& hb : heads) {
+      if (hb.first == "/") continue;
+      if (shown >= 12) { app.ui.line("  …"); break; }
+      app.ui.line("  " + hb.first + " @" + std::to_string(hb.second.seq) + "  " +
+                  hb.second.message);
+      ++shown;
+    }
   }
   app.ui.line(std::string(msg("status.objects")) + ": " +
               std::to_string(a.objects().all_objects().size()) + " / " +
@@ -791,7 +1014,12 @@ int cmd_diff(App& app, const std::vector<std::string>& args) {
 int cmd_reg(App& app, const std::vector<std::string>& args) {
   /* Registering requires an initialised workspace: the registry directory
      <cwd>/.inv must already exist. It is never created implicitly. */
-  if (!workspace_initialized(app.cwd)) {
+  const bool cwd_ready = workspace_initialized(app.cwd);
+  /* 0.6.6: a subdirectory of an initialised workspace is a valid place to run
+     "add": the archive is the one found upwards, and the folder becomes its own
+     branch below it (find_archive_root already walks up). */
+  const bool inside_archive = !find_archive_root(app.cwd).empty();
+  if (!cwd_ready && app.entered_archive.empty() && !inside_archive) {
     fail(3014, "the current working directory is not an initialised inv workspace (run \"inv init\" first)", app.cwd);
   }
   Archive a = open_here(app);
@@ -818,10 +1046,26 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
     } else {
       branch_path = "/";
     }
-    if (branch_path.empty() || branch_path == ".") branch_path = "/";
+    if (branch_path.empty() || branch_path == ".") {
+      /* The archive root "/" is the system root branch: it can never be the
+         target of a registration. A workspace registered at the archive root
+         becomes /<archive name> instead (spec: /branches/<name> naming; 0.6.4
+         moved it out of the /branches system node so "list" shows one user
+         branch per workspace instead of the same tree twice). */
+      branch_path = "/" + a.name();
+    }
   } else {
     branch_path = gen::normalize_path(branch_path);
   }
+  /* Everything under the registered folder belongs to the branch the archive
+     shows in "list": the tree of sub-branches mirrors the directory tree, so
+     src/, src/sub/ … each become a branch below branch_path (the spec's
+     "/branches/<name>" namespace). Paths given with -branch keep the old
+     single-branch semantics. */
+  /* 0.6.6: "add <path>" registers the folder itself, so mirroring the tree
+     below it is the default for a bare "add"/"update"; when an explicit <path>
+     is given the caller chose a single branch and keeps the old semantics. */
+  const bool mirror_tree = !has_flag(args, "-branch") && !(args.size() > 1 && !starts_with(args[1], "-"));
   const std::string type_text = opt_value(args, "-type", archive_type_name(a.type()));
   const ArchiveType type = archive_type_parse(type_text);
   /* Compression level (spec): 0 tar, 1-2 zip, 3 7z, 4 bz2, 5-6 xz, 7 freearc,
@@ -843,6 +1087,29 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
   app.ui.status("reg.compress", "Compressing files");
   std::vector<std::string> deleted;
   auto entries = a.scan_working_tree(abs, &deleted);
+  /* 0.6.4: the commit stores every path of <abs>, not only the changed slice a
+     diff scan returns, so the baseline of a later diff is the tree on disk. */
+  std::vector<std::string> full_deleted;
+  std::vector<Entry> full_tree = a.scan_working_tree(std::string(), &full_deleted);
+  /* 0.6.4: the branch is usually brand new (head 0), so this lists the whole
+     working tree - the same paths the commit below stores. */
+  std::vector<std::string> dirs;
+  if (mirror_tree) {
+    /* Create the branch for every directory of the working tree (shallow to
+       deep) before the objects land, so "list" shows the real sub-branches. */
+    for (const auto& e : entries) {
+      if (e.dir) dirs.push_back(e.path);
+    }
+    std::sort(dirs.begin(), dirs.end(), [](const std::string& x, const std::string& y) {
+      const std::size_t dx = static_cast<std::size_t>(std::count(x.begin(), x.end(), '/'));
+      const std::size_t dy = static_cast<std::size_t>(std::count(y.begin(), y.end(), '/'));
+      return dx == dy ? x < y : dx < dy;
+    });
+    for (const auto& d : dirs) {
+      const std::string bp = branch_path == "/" ? "/" + d : branch_path + "/" + d;
+      if (!a.branch_exists(bp)) a.create_branch(bp, "");
+    }
+  }
   std::size_t n_total = 0;
   for (const auto& e : entries)
     if (!e.dir) ++n_total;
@@ -862,7 +1129,32 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
   app.ui.line("Compress done.");
 
   app.ui.status("reg.copy", "Copying");
-  const std::string id = a.commit(branch_path, entries, opt_value(args, "-message", "register"));
+  const std::string commit_msg = opt_value(args, "-message", "register");
+  /* 0.6.4: commit the whole working tree and record <abs>, so a later diff
+     against <abs> compares with exactly this commit instead of reporting every
+     path as new. */
+  const std::string id = a.commit(branch_path, full_tree, commit_msg, abs);
+  /* 0.6.4: mirror_tree makes one branch per directory of the working tree, so
+     every branch can store paths relative to its own directory. Commit the
+     whole tree on each of them: that is what "list" shows (each sub-branch
+     holds its files), and what a later diff compares against. */
+  if (mirror_tree) {
+    for (const auto& d : dirs) {
+      const std::string bp = branch_path == "/" ? "/" + d : branch_path + "/" + d;
+      const std::string sub_dir = fs::join(abs, d);
+      std::vector<Entry> slice;
+      const std::string prefix = d + "/";
+      for (const auto& e : full_tree) {
+        if (e.path.size() > prefix.size() && e.path.compare(0, prefix.size(), prefix) == 0) {
+          Entry sub = e;
+          sub.path = e.path.substr(prefix.size());
+          slice.push_back(sub);
+        }
+      }
+      a.commit(bp, slice, commit_msg, sub_dir);
+    }
+  }
+
   /* Spec: "Copying" carries a progress bar; commit is one shot, so settle it
      at 100% with a single frame. */
   app.ui.progress("reg.copy", 1, 1, 0, 0);
@@ -883,7 +1175,9 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
     record.registered_ms = now_ms();
     record.head_seq = info->head_seq;
     std::string reg_err;
-    if (!write_registry(app.cwd, record, &reg_err)) {
+    /* 0.6.4: the record belongs to the archive that was just written, even when
+       the caller registered a folder from outside the workspace. */
+    if (!write_registry(a.root(), record, &reg_err)) {
       app.ui.warn("registry write failed: " + reg_err);
     }
   }
@@ -952,6 +1246,50 @@ int cmd_list(App& app, const std::vector<std::string>& args) {
       rel = abs.size() > a.root().size() ? abs.substr(a.root().size()) : std::string();
       std::replace(rel.begin(), rel.end(), '\\', '/');
       if (rel.empty() || rel.front() != '/') rel = "/" + rel;
+    }
+    /* "/snapshots/<branch>/@<seq>" names one historical snapshot: show the files
+       it held, using the regular snapshot rendering of r0.6.0. */
+    const std::string snap_prefix = "/snapshots/";
+    if (rel.compare(0, snap_prefix.size(), snap_prefix) == 0) {
+      const std::string rest = rel.substr(snap_prefix.size());
+      const std::size_t at = rest.rfind("/@");
+      if (at != std::string::npos) {
+        const std::string leaf = rest.substr(0, at);
+        std::string bpath = "/branches/" + leaf;
+        if (!a.branch_exists(bpath)) bpath = "/" + leaf;
+        if (!a.branch_exists(bpath)) {
+          /* Sub-branches are rows like "/branches/r0630/src" but /snapshots/
+             uses the short name — find the branch by its name. */
+          for (const auto& b : a.branches()) {
+            if (b.name == leaf && b.path != "/") {
+              bpath = b.path;
+              break;
+            }
+          }
+        }
+        const i64 seq = std::atoll(rest.substr(at + 2).c_str());
+        /* The archive root branch is stored as "/", while list shows it under
+           its own name (/snapshots/<name>/@n) — accept both spellings. */
+        auto snap_of = [&](const std::string& bp) -> std::optional<Snapshot> {
+          if (!bp.empty() && bp != "/" && a.branch_exists(bp)) return a.snapshot_at(bp, seq);
+          return std::nullopt;
+        };
+        auto snap = snap_of(bpath);
+        if (!snap) snap = snap_of("/");
+        if (snap) {
+          std::string shown = snap->branch;
+          for (const auto& b : a.branches()) {
+            if (b.path == shown && !b.name.empty()) {
+              shown = "/snapshots/" + b.name + "/@" + std::to_string(seq);
+              break;
+            }
+          }
+          if (shown.empty() || shown == "/") shown = rel;
+          print_snapshot_files(app, a, snap->branch, seq, shown);
+          return 0;
+        }
+      }
+      fail(3015, msgf("store.no_snapshot", rel), "");
     }
     if (a.branch_exists(rel)) branch_path = rel;
     else if (a.branch_exists(target)) branch_path = target;
@@ -1275,7 +1613,43 @@ int cmd_rb(App& app, const std::vector<std::string>& args) {
 int cmd_rm(App& app, const std::vector<std::string>& args) {
   const i64 started = now_ms();
   Archive a = open_here(app);
-  const std::string branch_path = need_arg(args, 1, "<branch>");
+  std::string branch_path = need_arg(args, 1, "<branch>");
+  /* "/snapshots/<name>/@<seq>" (as listed by inv list) names one historical
+     snapshot: rewriting its history file is the only way to drop it. */
+  if (branch_path.compare(0, 11, "/snapshots/") == 0) {
+    const std::string rest = branch_path.substr(11);
+    const std::size_t at = rest.rfind("/@");
+    if (at != std::string::npos) {
+      const std::string leaf = rest.substr(0, at);
+      const i64 seq = std::atoll(rest.substr(at + 2).c_str());
+      std::string bpath = "/branches/" + leaf;
+      if (!a.branch_exists(bpath)) bpath = "/" + leaf;
+      if (!a.branch_exists(bpath)) {
+        for (const auto& b : a.branches()) {
+          if (b.name == leaf && b.path != "/") { bpath = b.path; break; }
+        }
+      }
+      if (!a.branch_exists(bpath) || !a.snapshot_at(bpath, seq)) {
+        fail(3015, msgf("store.no_snapshot", branch_path), "");
+      }
+      if (!app.yes) {
+        app.ui.line("Do you want to remove this snapshot?");
+        app.ui.line("This operation is irreversible! Please ensure that your files have been backed up.");
+        if (!app.ui.prompt("(Y/N)", "Y/N")) {
+          app.ui.line("The user doesn't agree to perform this operation, exit.");
+          return 1;
+        }
+      }
+      app.ui.status("rm.search", "Searching branch");
+      app.ui.clear_status();
+      app.ui.line("The branch has been searched.");
+      app.ui.status("rm.remove", "Removing branch");
+      app.ui.clear_status();
+      if (!a.remove_snapshot(bpath, seq)) fail(3015, msg("store.no_snapshot"), branch_path);
+      app.ui.line("The snapshot has been removed.");
+      return 0;
+    }
+  }
   if (!a.branch_exists(branch_path)) fail(3013, msg("store.no_branch"), branch_path);
   if (!app.yes) {
     app.ui.line("Do you want to remove this branch?");
@@ -1372,6 +1746,8 @@ int cmd_doctor(App& app, const std::vector<std::string>&) {
   const u64 freeb = fs::free_space(app.cwd);
   app.ui.line(std::string("  cwd        ") + app.cwd);
   app.ui.line(std::string("  home       ") + app.home);
+  app.ui.line(std::string("  data       ") + app.data_home);
+  app.ui.line(std::string("  cache      ") + app.cache_home);
   app.ui.line(std::string("  free disk  ") + human_size(static_cast<i64>(freeb)));
   app.ui.line(std::string("  lang       ") + lang_code(app.lang));
   app.ui.line(std::string("  settings   ") + default_settings_path(app) +
@@ -1556,6 +1932,7 @@ int cmd_compact(App& app, const std::vector<std::string>& args) {
     return 1;
   }
   Archive a = Archive::open(target);
+  if (Archive::layout_version(target) < kLayoutCurrent) a.upgrade(&app.ui);
 
   app.ui.line("Compacting started.");
   const std::string type_name = archive_type_name(a.type());
@@ -1684,6 +2061,114 @@ int cmd_compact(App& app, const std::vector<std::string>& args) {
   return 0;
 }
 
+/* ---- named environments (active / clear) -------------------------------- */
+
+std::string active_path(const App& app) { return fs::join(app.home, "active.json"); }
+
+std::string json_str(const std::string& s) {
+  std::string out = "\"";
+  for (char c : s) {
+    switch (c) {
+      case '"': out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      case '\n': out += "\\n"; break;
+      case '\r': out += "\\r"; break;
+      case '\t': out += "\\t"; break;
+      default: out.push_back(c);
+    }
+  }
+  out += "\"";
+  return out;
+}
+
+/* Reader for the flat object written above: the value of "key" or "". */
+std::string json_field(const std::string& text, const std::string& key) {
+  const std::string needle = "\"" + key + "\"";
+  std::size_t pos = text.find(needle);
+  if (pos == std::string::npos) return std::string();
+  pos = text.find(':', pos + needle.size());
+  if (pos == std::string::npos) return std::string();
+  pos = text.find('"', pos + 1);
+  if (pos == std::string::npos) return std::string();
+  std::string out;
+  for (++pos; pos < text.size(); ++pos) {
+    const char c = text[pos];
+    if (c == '\\' && pos + 1 < text.size()) {
+      const char n = text[++pos];
+      out.push_back(n == 'n' ? '\n' : n == 'r' ? '\r' : n == 't' ? '\t' : n);
+      continue;
+    }
+    if (c == '"') break;
+    out.push_back(c);
+  }
+  return out;
+}
+
+}  // namespace
+
+bool load_active(const App& app, ActiveEnv& out) {
+  std::string text;
+  if (!fs::read_file_opt(active_path(app), text)) return false;
+  out.path = json_field(text, "path");
+  out.name = json_field(text, "name");
+  out.branch = json_field(text, "branch");
+  if (out.branch.empty()) out.branch = "/";
+  return !out.path.empty();
+}
+
+namespace {
+
+/* active: select the archive this shell works in. Writes home/active.json and
+   prints nothing on success (spec 输入.md:986). */
+int cmd_active(App& app, const std::vector<std::string>& args) {
+  if (has_flag(args, "-help")) {
+    print_help(app, "active");
+    return 0;
+  }
+  const std::string opt = opt_value(args, "-path", std::string());
+  const std::string start = opt.empty() ? app.cwd : opt;
+  std::string root;
+  if (Archive::looks_like_archive(fs::absolute(start))) {
+    root = fs::absolute(start);
+  } else {
+    root = find_archive_root(start);
+    if (root.empty()) fail(3100, msg("store.not_archive"), fs::absolute(start));
+  }
+  Archive a = Archive::open(root);
+  std::string branch = opt_value(args, "-branch", std::string("/"));
+  if (branch.empty()) branch = "/";
+  if (!a.branch_exists(branch)) fail(3013, msg("store.no_branch"), branch);
+  std::string text = "{\"path\": " + json_str(root);
+  text += ", \"name\": " + json_str(a.name());
+  text += ", \"branch\": " + json_str(branch);
+  text += "}\n";
+  fs::mkdirs(app.home);
+  fs::write_file_atomic(active_path(app), text);
+  app.entered_archive = root;
+  return 0;
+}
+
+/* clear: forget the selected environment and, in the same call, the archive
+   open_here() resolved. Prints nothing (spec 输入.md:998). */
+int cmd_clear(App& app, const std::vector<std::string>& args) {
+  if (has_flag(args, "-help")) {
+    print_help(app, "clear");
+    return 0;
+  }
+  const std::string file = active_path(app);
+  if (fs::exists(file)) {
+    try {
+      fs::remove_file(file);
+    } catch (...) {
+      try {
+        fs::write_file_atomic(file, "{}\n");
+      } catch (...) {
+      }
+    }
+  }
+  app.entered_archive.clear();
+  return 0;
+}
 
 const CmdEntry kCommands[] = {
     {"help", cmd_help},
@@ -1698,6 +2183,9 @@ const CmdEntry kCommands[] = {
     {"log", cmd_log},
     {"diff", cmd_diff},
     {"reg", cmd_reg},
+    /* 0.6.4: name changes an archive's display name (and therefore the branch a
+       root registration mirrors into, "/<name>"); branch names are the tree. */
+    {"name", cmd_name},
     {"unreg", cmd_unreg},
     {"add", cmd_reg},
     {"min", cmd_unreg},
@@ -1730,6 +2218,16 @@ int dispatch(App& app, const std::vector<std::string>& args) {
   app.cwd = fs::absolute(app.cwd.empty() ? std::string(".") : app.cwd);
   app.home = app.home.empty() ? fs::join(fs::appdata_dir(), "inv") : app.home;
   load_settings(app);
+  /* data_path / temp_path: the profile may repoint the program data or the cache
+     root; both fall back to the historical locations when unset. */
+  {
+    const std::string dp = app.settings.get("data_path");
+    app.data_home = dp.empty() ? app.home : fs::absolute(dp);
+    const std::string tp = app.settings.get("temp_path");
+    app.cache_home = tp.empty() ? fs::temp_dir() : fs::absolute(tp);
+    fs::mkdirs(app.data_home);
+    fs::mkdirs(app.cache_home);
+  }
   if (!app.lang_locked) app.lang = language();
 
   std::vector<std::string> rest;

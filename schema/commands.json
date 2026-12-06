@@ -358,6 +358,17 @@
    ]
   },
   {
+   "name": "name",
+   "args": "[<name>]",
+   "summary": {
+    "en": "Show or change the archive name; a workspace registered at the archive root maps to /<name>",
+    "zh-cn": "查看或修改归档名称；注册在归档根目录的工作区映射到 /<name>",
+    "tr-cn": "查看或修改歸檔名稱；注冊在歸檔根目錄的工作區映射到 /<name>",
+    "am-en": "Show or change the archive name; a workspace registered at the archive root maps to /<name>"
+   },
+   "options": []
+  },
+  {
    "name": "unreg",
    "args": "<path>",
    "summary": {

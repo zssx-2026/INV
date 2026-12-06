@@ -9,7 +9,9 @@
 namespace vd {
 
 struct App {
-  std::string home;          /* %APPDATA%/inv */
+  std::string home;          /* %APPDATA%/inv (program data / cache root) */
+  std::string data_home;     /* resolved data_path (settings or default) */
+  std::string cache_home;    /* resolved temp_path (settings or %TEMP%) */
   std::string cwd;
   Lang lang = LANG_EN;
   bool lang_locked = false;  /* -lang / vd_create wins over the stored setting */
@@ -20,6 +22,7 @@ struct App {
   bool quiet = false;
   bool verbose = false;      /* -verbose extra diagnostics */
   bool no_color = false;
+  std::string entered_archive; /* archive resolved by open_here() for this run */
 };
 
 /* argv[0] is "inv"; argv[1] is the command. */
@@ -47,6 +50,7 @@ int cmd_pull(App&, const std::vector<std::string>&);
 int cmd_log(App&, const std::vector<std::string>&);
 int cmd_diff(App&, const std::vector<std::string>&);
 int cmd_reg(App&, const std::vector<std::string>&);
+int cmd_name(App&, const std::vector<std::string>&);
 int cmd_unreg(App&, const std::vector<std::string>&);
 int cmd_list(App&, const std::vector<std::string>&);
 int cmd_search(App&, const std::vector<std::string>&);
@@ -68,5 +72,15 @@ int cmd_self_test(App&, const std::vector<std::string>&);
 int cmd_bench(App&, const std::vector<std::string>&);
 int cmd_completion(App&, const std::vector<std::string>&);
 int cmd_update(App& app, const std::vector<std::string>& args);
+int cmd_active(App&, const std::vector<std::string>&);
+int cmd_clear(App&, const std::vector<std::string>&);
+
+/* Environment selected with "inv active" (stored in home/active.json). */
+struct ActiveEnv {
+  std::string path;
+  std::string name;
+  std::string branch;
+};
+bool load_active(const App& app, ActiveEnv& out);
 
 }  // namespace vd

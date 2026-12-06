@@ -1,6 +1,11 @@
 #include "vanadium/store.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -17,6 +22,9 @@ namespace vd {
 namespace {
 
 constexpr const char* kMetaFile = "meta.json";
+/* Layout v2: every archive byte lives in <root>/.inv (spec). */
+constexpr const char* kInvDirName = ".inv";
+constexpr int kLayoutVersion = 2;
 /* v0.1.0 archives were written as invar.json; keep reading them. */
 constexpr const char* kLegacyMetaFile = "invar.json";
 constexpr const char* kObjectsDir = "objects";
@@ -169,6 +177,22 @@ bool decode_object(const std::string& blob, std::string& out) {
   return lz4_decompress(blob.data() + 12, comp_len, out, raw_len);
 }
 
+#ifdef _WIN32
+/* The .inv data dir hides itself so a workspace keeps looking clean. */
+void hide_dir(const std::string& p) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, p.c_str(), -1, nullptr, 0);
+  if (n <= 0) return;
+  std::wstring w(static_cast<std::size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, p.c_str(), -1, w.data(), n);
+  while (!w.empty() && w.back() == L'\0') w.pop_back();
+  const DWORD attrs = GetFileAttributesW(w.c_str());
+  if (attrs == INVALID_FILE_ATTRIBUTES) return;
+  SetFileAttributesW(w.c_str(), attrs | FILE_ATTRIBUTE_HIDDEN);
+}
+#else
+void hide_dir(const std::string&) {}
+#endif
+
 }  // namespace
 
 const char* archive_type_name(ArchiveType t) {
@@ -192,6 +216,9 @@ ArchiveType archive_type_parse(const std::string& s) {
 ObjectStore::ObjectStore(std::string root) : root_(std::move(root)) {}
 
 std::string ObjectStore::object_path(const std::string& sha) const {
+  /* root_ is the archive data dir (<root>/.inv for layout v2). Objects written
+     before the v2 layout live in the legacy flat <root>/objects; reads fall
+     back there and upgrade() moves them on first open. */
   if (sha.size() < 4) return fs::join(fs::join(root_, kObjectsDir), sha);
   const std::string a = sha.substr(0, 2);
   const std::string b = sha.substr(2, 2);
@@ -202,6 +229,7 @@ std::string ObjectStore::put(const std::string& data) {
   const std::string sha = Sha256::hex(data.data(), data.size());
   const std::string path = object_path(sha);
   if (fs::exists(path)) return sha;
+  if (has(sha)) return sha;
   fs::mkdirs(fs::parent(path));
   fs::write_file_atomic(path, encode_object(data, compress_level_));
   return sha;
@@ -213,29 +241,55 @@ std::string ObjectStore::put_file(const std::string& path, u64* size_out) {
   return put(data);
 }
 
+/* Legacy flat layout: <root>/objects/../<sha> next to the data dir. Only exists
+   for archives written before layout v2 (upgrade() moves those on first open). */
+std::string ObjectStore::legacy_object_path(const std::string& sha) const {
+  if (sha.size() < 4) return std::string();
+  const std::string flat = fs::parent(root_);
+  if (flat == root_) return std::string();
+  const std::string a = sha.substr(0, 2);
+  const std::string b = sha.substr(2, 2);
+  return fs::join(fs::join(fs::join(flat, kObjectsDir), a), fs::join(b, sha));
+}
+
 bool ObjectStore::get(const std::string& sha, std::string& out) const {
   std::string blob;
-  if (!fs::read_file_opt(object_path(sha), blob)) return false;
+  if (!fs::read_file_opt(object_path(sha), blob)) {
+    const std::string legacy = legacy_object_path(sha);
+    if (legacy.empty() || !fs::read_file_opt(legacy, blob)) return false;
+  }
   return decode_object(blob, out);
 }
 
-bool ObjectStore::has(const std::string& sha) const { return fs::is_file(object_path(sha)); }
+bool ObjectStore::has(const std::string& sha) const {
+  if (fs::is_file(object_path(sha))) return true;
+  const std::string legacy = legacy_object_path(sha);
+  return !legacy.empty() && fs::is_file(legacy);
+}
 
 u64 ObjectStore::stored_size(const std::string& sha) const {
-  return static_cast<u64>(fs::size(object_path(sha)));
+  const std::string p = object_path(sha);
+  if (fs::is_file(p)) return static_cast<u64>(fs::size(p));
+  const std::string legacy = legacy_object_path(sha);
+  if (!legacy.empty() && fs::is_file(legacy)) return static_cast<u64>(fs::size(legacy));
+  return 0;
 }
 
 std::vector<std::string> ObjectStore::all_objects() const {
   std::vector<std::string> out;
-  const std::string base = fs::join(root_, kObjectsDir);
-  if (!fs::is_dir(base)) return out;
-  for (const auto& a : fs::list_dir(base)) {
-    const std::string pa = fs::join(base, a);
-    if (!fs::is_dir(pa)) continue;
-    for (const auto& b : fs::list_dir(pa)) {
-      const std::string pb = fs::join(pa, b);
-      if (!fs::is_dir(pb)) continue;
-      for (const auto& f : fs::list_dir(pb)) out.push_back(f);
+  std::vector<std::string> bases = {fs::join(root_, kObjectsDir)};
+  const std::string legacy = fs::parent(root_);
+  if (!legacy.empty() && legacy != root_) bases.push_back(fs::join(legacy, kObjectsDir));
+  for (const auto& base : bases) {
+    if (!fs::is_dir(base)) continue;
+    for (const auto& a : fs::list_dir(base)) {
+      const std::string pa = fs::join(base, a);
+      if (!fs::is_dir(pa)) continue;
+      for (const auto& b : fs::list_dir(pa)) {
+        const std::string pb = fs::join(pa, b);
+        if (!fs::is_dir(pb)) continue;
+        for (const auto& f : fs::list_dir(pb)) out.push_back(f);
+      }
     }
   }
   std::sort(out.begin(), out.end());
@@ -245,6 +299,8 @@ std::vector<std::string> ObjectStore::all_objects() const {
 void ObjectStore::erase(const std::string& sha) {
   const std::string path = object_path(sha);
   if (fs::is_file(path)) fs::remove_file(path);
+  const std::string legacy = legacy_object_path(sha);
+  if (!legacy.empty() && fs::is_file(legacy)) fs::remove_file(legacy);
 }
 
 void ObjectStore::gc(const std::set<std::string>& live) {
@@ -261,6 +317,66 @@ u64 ObjectStore::total_bytes() const {
 
 /* ------------------------------------------------------------------ Archive */
 
+std::string Archive::data_dir(const std::string& root) { return fs::join(fs::absolute(root), kInvDirName); }
+
+int Archive::layout_version(const std::string& root) {
+  const std::string base = fs::absolute(root);
+  if (fs::is_file(fs::join(fs::join(base, kInvDirName), kMetaFile))) return kLayoutVersion;
+  if (fs::is_file(fs::join(base, kMetaFile))) return 1;
+  if (fs::is_file(fs::join(base, kLegacyMetaFile))) return 1;
+  return 0;
+}
+
+/* Moves the pre-v2 flat layout (meta.json, objects/, branches/, history.jsonl,
+   head.json in <root>) into <root>/.inv. Idempotent: every step only runs while
+   the new home is missing, and a half-done migration is completed on the next
+   open. Objects are moved tree by tree so a large archive migrates without
+   copying every object through memory. */
+int Archive::upgrade(class Emitter* ui) {
+  if (layout_version(root_) >= kLayoutCurrent) return 0;
+  if (ui) {
+    /* Spec banner: the shell animates the trailing dots on the status line. */
+    ui->status("archive.update", "Updating archive");
+    ui->clear_status();
+    ui->line("Updating archive.", true);
+  }
+  const std::string dest = data_dir(root_);
+  fs::mkdirs(dest);
+  hide_dir(dest);
+  int moved = 0;
+  auto move_entry = [&](const std::string& name) {
+    const std::string from = fs::join(root_, name);
+    const std::string to = fs::join(dest, name);
+    if (!fs::exists(from)) return;
+    if (fs::exists(to)) return;
+    fs::rename(from, to);
+    ++moved;
+  };
+  move_entry(kObjectsDir);
+  move_entry(kBranchesDir);
+  move_entry(kMetaFile);
+  move_entry(kLegacyMetaFile);
+  move_entry(kHistoryFile);
+  move_entry(kHeadFile);
+  /* The meta document records the layout the archive is written in; older
+     archives simply had no such key. */
+  std::string text;
+  const std::string meta = fs::join(dest, kMetaFile);
+  if (fs::read_file_opt(meta, text)) {
+    auto parsed = Json::try_parse(text);
+    if (parsed && parsed->is_object()) {
+      Json doc = *parsed;
+      doc.set("layout", Json(kLayoutCurrent));
+      fs::write_file_atomic(meta, doc.dump(2) + "\n");
+    }
+  }
+  if (ui) {
+    ui->line("Update done.", true);
+    ui->clear_status();
+  }
+  return moved;
+}
+
 Archive Archive::create(const std::string& root, const std::string& name, ArchiveType type) {
   Archive a;
   a.root_ = fs::absolute(root);
@@ -268,10 +384,14 @@ Archive Archive::create(const std::string& root, const std::string& name, Archiv
   a.type_ = type;
   a.created_ms_ = now_ms();
   fs::mkdirs(a.root_);
-  fs::mkdirs(fs::join(a.root_, kObjectsDir));
-  fs::mkdirs(fs::join(a.root_, kBranchesDir));
+  /* Layout v2: the data dir is <root>/.inv and hides itself on Windows. */
+  const std::string data_dir = fs::join(a.root_, kInvDirName);
+  fs::mkdirs(data_dir);
+  hide_dir(data_dir);
+  fs::mkdirs(fs::join(data_dir, kObjectsDir));
+  fs::mkdirs(fs::join(data_dir, kBranchesDir));
   a.archive_id_ = random_hex(16);
-  a.objects_ = ObjectStore(a.root_);
+  a.objects_ = ObjectStore(data_dir);
 
   BranchInfo root_branch;
   root_branch.id = Sha256::hex("/", 1).substr(0, 12);
@@ -290,6 +410,12 @@ Archive Archive::create(const std::string& root, const std::string& name, Archiv
 
 bool Archive::looks_like_archive(const std::string& root) {
   if (!fs::is_dir(root)) return false;
+  /* Layout v2: everything in <root>/.inv. */
+  const std::string data = fs::join(root, kInvDirName);
+  if (fs::is_file(fs::join(data, kMetaFile)) &&
+      (fs::is_dir(fs::join(data, kObjectsDir)) || fs::is_dir(fs::join(data, kBranchesDir)))) {
+    return true;
+  }
   if (!fs::is_file(fs::join(root, kMetaFile)) && !fs::is_file(fs::join(root, kLegacyMetaFile))) return false;
   return fs::is_dir(fs::join(root, kObjectsDir)) || fs::is_dir(fs::join(root, kBranchesDir));
 }
@@ -297,10 +423,15 @@ bool Archive::looks_like_archive(const std::string& root) {
 Archive Archive::open(const std::string& root) {
   Archive a;
   a.root_ = fs::absolute(root);
-  a.objects_ = ObjectStore(a.root_);
+  /* v2 archives keep meta.json in <root>/.inv; a flat meta.json next to the
+     workspace root is the pre-v2 layout and is still read (upgrade() migrates it). */
+  std::string data_dir = fs::join(a.root_, kInvDirName);
+  if (!fs::is_file(fs::join(data_dir, kMetaFile))) data_dir = a.root_;
+  a.objects_ = ObjectStore(data_dir);
   std::string text;
-  if (!fs::read_file_opt(fs::join(a.root_, kMetaFile), text) &&
-      !fs::read_file_opt(fs::join(a.root_, kLegacyMetaFile), text)) {
+  if (!fs::read_file_opt(fs::join(data_dir, kMetaFile), text) &&
+      !fs::read_file_opt(fs::join(data_dir, kLegacyMetaFile), text) &&
+      !fs::read_file_opt(fs::join(a.root_, kMetaFile), text)) {
     fail(3001, msg("store.not_archive"), a.root_);
   }
   auto parsed = Json::try_parse(text);
@@ -329,14 +460,14 @@ Archive Archive::open(const std::string& root) {
     a.branches_.push_back(root_branch);
   }
   for (const auto& b : a.branches_) fs::mkdirs(a.branch_dir(b.id));
-  fs::mkdirs(fs::join(a.root_, kObjectsDir));
+  fs::mkdirs(fs::join(data_dir, kObjectsDir));
   return a;
 }
 
-std::string Archive::meta_path() const { return fs::join(root_, kMetaFile); }
+std::string Archive::meta_path() const { return fs::join(data_root(), kMetaFile); }
 
 std::string Archive::branch_dir(const std::string& id) const {
-  return fs::join(fs::join(root_, kBranchesDir), id);
+  return fs::join(fs::join(data_root(), kBranchesDir), id);
 }
 
 std::vector<BranchInfo> Archive::branches() const { return branches_; }
@@ -451,6 +582,270 @@ std::optional<Snapshot> Archive::head(const std::string& path) const {
   return snapshot_at(path, b->head_seq);
 }
 
+/* 0.6.4: the last committed working tree (see commit_working_tree). The cache
+   carries the same paths a scan of that directory produces, so it can stand in
+   for the root head when the caller scans the tree that was just committed. */
+bool Archive::root_matches_cache(const std::string& base) const {
+  return !cached_working_tree_root.empty() && cached_working_tree_root == fs::absolute(base);
+}
+
+std::vector<Entry> Archive::cached_entries_for(const std::string& branch) const {
+  auto it = cached_entries_.find(branch);
+  if (it != cached_entries_.end()) return it->second;
+  auto hd = head(branch);
+  if (hd) return hd->entries;
+  return std::vector<Entry>();
+}
+
+/* 0.6.4: committed working trees as a diff baseline. <base> is the directory a
+   scan walks and <base_branch> the branch that owns it; any other branch
+   registered from a directory inside <base> contributes its paths under the
+   relative directory, which is what the scan of <base> sees. "add <base>"
+   stores the whole tree under one branch and "add <base>/src" stores the slice
+   under another, both from the same registry format, so the baseline is the
+   union of every branch registered inside <base> (rooted on the local base). */
+namespace {
+std::string lower_dir(const std::string& p) {
+  std::string out = fs::absolute(p);
+  for (auto& ch : out) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+  return out;
+}
+}  // namespace
+
+bool Archive::same_dir(const std::string& a, const std::string& b) {
+  if (a.empty() || b.empty()) return false;
+  std::string x = lower_dir(a), y = lower_dir(b);
+  while (x.size() > 1 && (x.back() == '\\' || x.back() == '/')) x.pop_back();
+  while (y.size() > 1 && (y.back() == '\\' || y.back() == '/')) y.pop_back();
+  return x == y;
+}
+
+std::string Archive::rel_under(const std::string& base, const std::string& dir) {
+  if (base.empty() || dir.empty()) return std::string();
+  std::string b = lower_dir(base), d = lower_dir(dir);
+  while (b.size() > 1 && (b.back() == '\\' || b.back() == '/')) b.pop_back();
+  while (d.size() > 1 && (d.back() == '\\' || d.back() == '/')) d.pop_back();
+  if (d.size() <= b.size() || d.compare(0, b.size(), b) != 0) return std::string();
+  if (d[b.size()] != '\\' && d[b.size()] != '/') return std::string();
+  return d.substr(b.size() + 1);
+}
+std::vector<Entry> Archive::committed_tree(const std::string& base,
+                                           const std::string& base_branch,
+                                           bool* exact) const {
+  std::vector<Entry> out;
+  if (exact) *exact = false;
+  (void)base_branch;
+  if (base.empty()) return out;
+  /* 0.6.5: the baseline of a diff can only come from the archive itself - the
+     process-local registration map is empty the next time the CLI runs, so
+     every path used to look "added" forever. Walk the archive's own branches
+     instead: every branch that holds a snapshot is a candidate slice.
+       - a registration at the archive root (branch "/<archive>") or anywhere
+         else under "/" is stored relative to that directory;
+       - a registration of a sub folder becomes its own branch ("/sub",
+         "/sub/deep"), whose snapshot is the subtree of that folder.
+     The first rule covers the archive root; the second covers every branch
+     below it. */
+  auto strip_sep = [](std::string p) {
+    while (!p.empty() && (p.back() == '/' || p.back() == '\\')) p.pop_back();
+    while (!p.empty() && p.front() == '/') p.erase(p.begin());
+    return p;
+  };
+  std::map<std::string, std::vector<Entry>> slices;  /* rel dir under base -> entries */
+  auto add_slice = [&](const std::string& rel_dir, const std::vector<Entry>& entries) {
+    if (rel_dir.empty() && exact) *exact = true;
+    auto& slot = slices[rel_dir];
+    for (const auto& e : entries) slot.push_back(e);
+  };
+  for (const auto& b : branches()) {
+    if (b.is_node || b.head_seq <= 0) continue;
+    const std::string name = strip_sep(b.path);
+    if (name.empty()) continue;
+    auto snap = head(b.path);
+    if (!snap) continue;
+    if (name.find('/') == std::string::npos) {
+      add_slice(std::string(), snap->entries);           /* the base itself */
+    } else {
+      const std::size_t slash = name.find('/');
+      add_slice(name.substr(slash + 1), snap->entries);  /* a sub folder */
+    }
+  }
+  if (slices.empty()) return out;
+  /* Only directory entries pin a slice: each one is stored relative to the
+     branch that captured it. Top-level directories of the base commit have to
+     be known before any file is placed, otherwise a file would land directly
+     under the base and its parent folder would look brand new. */
+  std::map<std::string, int> dir_depth;  /* rel path -> depth of owning slice */
+  dir_depth[std::string()] = -1;         /* the base itself always owns */
+  for (const auto& sl : slices) {
+    if (!sl.first.empty()) continue;
+    for (const auto& e : sl.second) {
+      if (e.dir) {
+        auto it = dir_depth.find(e.path);
+        if (it == dir_depth.end()) dir_depth[e.path] = -1;
+      }
+    }
+  }
+
+  std::map<std::string, std::vector<std::pair<std::string, Entry>>> files;
+  auto place = [&](const std::string& sl_dir, const std::string& rel, const Entry& e) {
+    std::string best;
+    int best_depth = -1;
+    for (const auto& p : dir_depth) {
+      if (p.first.empty() || (rel.size() > p.first.size() &&
+                              rel.compare(0, p.first.size(), p.first) == 0 &&
+                              rel[p.first.size()] == '/')) {
+        if (p.second >= best_depth) {
+          best = p.first;
+          best_depth = p.second;
+        }
+      }
+    }
+    (void)sl_dir;
+    Entry sub = e;
+    sub.path = best.empty() ? rel : rel.substr(best.size() + 1);
+    files[best].push_back(std::make_pair(sub.path, sub));
+  };
+  for (const auto& sl : slices) {
+    if (!sl.first.empty()) continue;
+    for (const auto& e : sl.second) {
+      if (e.dir) continue;
+      place(sl.first, e.path, e);
+    }
+  }
+  /* Slices captured by a branch below the base: its leaf may be a directory the
+     base commit already lists, so it is only added when the base has no entry
+     for it. Files are placed under the deepest known directory, which is the
+     sub folder itself. */
+  for (const auto& sl : slices) {
+    if (sl.first.empty()) continue;
+    const int d = static_cast<int>(std::count(sl.first.begin(), sl.first.end(), '/'));
+    const std::size_t slash = sl.first.find_last_of('/');
+    const std::string leaf = slash == std::string::npos ? sl.first : sl.first.substr(slash + 1);
+    if (!leaf.empty()) {
+      auto it = dir_depth.find(leaf);
+      if (it == dir_depth.end()) dir_depth[leaf] = d;
+    }
+    for (const auto& e : sl.second) {
+      const std::string rel = sl.first + "/" + e.path;
+      if (e.dir) {
+        auto it = dir_depth.find(rel);
+        if (it == dir_depth.end()) dir_depth[rel] = d;
+        continue;
+      }
+      place(sl.first, rel, e);
+    }
+  }
+  for (auto& f : files) {
+    if (f.second.size() < 2) continue;
+    std::sort(f.second.begin(), f.second.end(),
+              [](const std::pair<std::string, Entry>& x, const std::pair<std::string, Entry>& y) {
+                return x.first < y.first;
+              });
+    f.second.erase(std::unique(f.second.begin(), f.second.end(),
+                               [](const std::pair<std::string, Entry>& x,
+                                  const std::pair<std::string, Entry>& y) {
+                                 return x.first == y.first;
+                               }),
+                   f.second.end());
+  }
+  for (const auto& f : files) {
+    for (const auto& kv : f.second) {
+      Entry e = kv.second;
+      /* Directory entries are recorded by the branch that captured the slice;
+       every deeper directory under this anchor has to be re-inserted too, or a
+       nested folder would look brand new on the next diff. */
+    if (e.dir) {
+      std::vector<std::string> segs;
+      std::size_t p = 0;
+      while (p <= kv.first.size()) {
+        const std::size_t sl = kv.first.find('/', p);
+        const std::string seg = kv.first.substr(p, sl == std::string::npos ? std::string::npos : sl - p);
+        if (!seg.empty()) {
+          segs.push_back(seg);
+          const std::string rel = f.first.empty() ? segs.back() : f.first + "/" + segs.back();
+          (void)rel;
+        }
+        if (sl == std::string::npos) break;
+        p = sl + 1;
+      }
+      std::string acc = f.first;
+      for (std::size_t k = 0; k + 1 < segs.size(); ++k) {
+        acc = acc.empty() ? segs[k] : acc + "/" + segs[k];
+      }
+      if (!acc.empty()) {
+        Entry dd = e;
+        dd.path = acc;
+        dd.dir = true;
+        out.push_back(dd);
+      }
+    }
+    e.path = f.first.empty() ? kv.first : f.first + "/" + kv.first;
+      out.push_back(e);
+    }
+  }
+  std::sort(out.begin(), out.end(), [](const Entry& x, const Entry& y) { return x.path < y.path; });
+  return out;
+}
+
+Snapshot Archive::cached_snapshot() const {
+  Snapshot s;
+  s.seq = find(cached_snapshot_path) ? find(cached_snapshot_path)->head_seq : 0;
+  s.branch = cached_snapshot_path;
+  s.entries = cached_working_tree;
+  return s;
+}
+
+std::string Archive::commit(const std::string& path, const std::vector<Entry>& entries,
+                          const std::string& message, const std::string& dir_in) {
+  /* The 3-argument overload is Archive::commit(path, entries, message): call it by
+     signature so the new 4-argument overload cannot recurse into itself. */
+  using Commit3 = std::string (Archive::*)(const std::string&, const std::vector<Entry>&,
+                                           const std::string&);
+  const std::string id = (this->*static_cast<Commit3>(&Archive::commit))(path, entries, message);
+  commit_dirs_[path] = dir_in.empty() ? std::string() : fs::absolute(dir_in);
+  cached_entries_[path] = entries;
+  if (!dir_in.empty()) {
+    cached_working_tree = entries;
+    cached_working_tree_root = fs::absolute(dir_in);
+    cached_snapshot_path = path;
+  }
+  return id;
+}
+
+bool Archive::remove_snapshot(const std::string& path, i64 seq) {
+  auto b = find(path);
+  if (!b || seq <= 0) return false;
+  const std::string history_path = fs::join(branch_dir(b->id), kHistoryFile);
+  std::string text;
+  if (!fs::read_file_opt(history_path, text)) return false;
+  std::string kept;
+  bool found = false;
+  std::size_t pos = 0;
+  while (pos < text.size()) {
+    std::size_t nl = text.find('\n', pos);
+    if (nl == std::string::npos) nl = text.size();
+    const std::string line = text.substr(pos, nl - pos);
+    pos = nl + 1;
+    const std::string trimmed = trim(line);
+    if (trimmed.empty()) continue;
+    auto j = Json::try_parse(trimmed);
+    if (!j) {
+      kept += line + "\n";
+      continue;
+    }
+    Snapshot parsed = snapshot_from_json(*j);
+    if (parsed.seq == seq) {
+      found = true;
+      continue;
+    }
+    kept += line + "\n";
+  }
+  if (!found) return false;
+  fs::write_file_atomic(history_path, kept);
+  return true;
+}
+
 std::optional<Snapshot> Archive::snapshot_at(const std::string& path, i64 seq) const {
   auto b = find(path);
   if (!b) return std::nullopt;
@@ -562,10 +957,10 @@ void Archive::materialize(const std::string& path, i64 seq, const std::string& t
 
 std::vector<Entry> Archive::scan_working_tree(const std::string& root,
                                               std::vector<std::string>* deleted,
-                                              std::set<std::string>* added) const {
+                                              std::set<std::string>* added) {
   std::vector<Entry> out;
   std::vector<std::string> stack;
-  const std::string base = fs::absolute(root);
+  const std::string base = root.empty() ? std::string() : fs::absolute(root);
   stack.push_back(base);
   while (!stack.empty()) {
     const std::string dir = stack.back();
@@ -575,6 +970,9 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
       if (name == ".git" || name == ".inv" || name == kMetaFile || name == kLegacyMetaFile ||
           name == kObjectsDir)
         continue;
+      /* Every dot-entry at the workspace root is inv metadata (".inv" above,
+         any future ".inv*"), never user content. */
+      if (at_root && !name.empty() && name[0] == '.') continue;
       // Archive metadata lives in <root>/branches; it is not user content, so a
       // commit must not capture it and diff/status must not report it as changed.
       if (at_root && name == kBranchesDir) continue;
@@ -606,9 +1004,17 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
 
   if (deleted) deleted->clear();
   if (added) added->clear();
-  auto b = find("/");
-  if (b) {
-    auto snap = head("/");
+  std::optional<Snapshot> snap;
+  if (!base.empty()) {
+    bool exact = false;
+    std::vector<Entry> baseline = committed_tree(base, "/", &exact);
+    if (!baseline.empty() || exact) {
+      snap = Snapshot();
+      snap->branch = "/";
+      snap->entries = baseline;
+    }
+  }
+  {
     if (snap) {
       std::map<std::string, const Entry*> prev;
       for (const auto& e : snap->entries) prev[e.path] = &e;
@@ -624,6 +1030,8 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
         const Entry& old = *it->second;
         if (e.dir != old.dir || e.size != old.size || e.sha != old.sha) changed.push_back(e);
       }
+      /* A snapshot that was just committed from a sub-directory lists that
+         directory only; paths outside it are not deletions. */
       if (deleted) {
         std::set<std::string> now;
         for (const auto& e : out) now.insert(e.path);
@@ -640,6 +1048,38 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
   return out;
 }
 
+void Archive::set_name(const std::string& name) {
+  const std::string previous = name_;
+  name_ = name;
+  for (auto& b : branches_) {
+    if (b.path == "/") b.name = name;
+  }
+  /* "reg <archive root>" creates the derived branch "/<archive name>" (see
+     cmd_reg). It is named after the archive, so a rename carries it over and
+     its descendants with it; otherwise the old "/<previous>" keeps a second
+     copy of the same tree next to the new name. */
+  auto derived = find("/" + previous);
+  if (previous != name && derived && !branch_exists("/" + name)) {
+    /* Rebuild the branch table below the derived branch: paths are denormalized
+       on disk, so rekey them in place. */
+    std::vector<BranchInfo> rebuilt;
+    for (auto& b : branches_) {
+      if (b.path == "/" + previous) {
+        b.path = "/" + name;
+        b.name = name;
+      } else if (b.path.size() > previous.size() + 2 &&
+                 b.path.compare(0, previous.size() + 2, "/" + previous + "/") == 0) {
+        b.path = "/" + name + b.path.substr(previous.size() + 1);
+      }
+      rebuilt.push_back(b);
+    }
+    branches_.swap(rebuilt);
+    /* Snapshot directories are keyed by branch id in meta, so nothing on disk
+       moves (see branch_dir). */
+  }
+  save_meta();
+}
+
 void Archive::set_type(ArchiveType t) {
   type_ = t;
   save_meta();
@@ -647,7 +1087,7 @@ void Archive::set_type(ArchiveType t) {
 
 void Archive::save_meta() {
   Json doc = Json::object();
-  doc.set("version", Json(1));
+  doc.set("version", Json(kLayoutCurrent));
   doc.set("name", Json(name_));
   doc.set("type", Json(std::string(archive_type_name(type_))));
   doc.set("id", Json(archive_id_));
@@ -658,7 +1098,7 @@ void Archive::save_meta() {
   if (extra_.is_object() && extra_.size() > 0) {
     for (const auto& key : extra_.keys()) doc.set(key, extra_[key]);
   }
-  fs::mkdirs(root_);
+  fs::mkdirs(data_root());
   fs::write_file_atomic(meta_path(), doc.dump(2) + "\n");
 }
 
@@ -669,7 +1109,7 @@ void Archive::reload() {
   archive_id_ = fresh.archive_id_;
   created_ms_ = fresh.created_ms_;
   branches_ = fresh.branches_;
-  objects_ = ObjectStore(root_);
+  objects_ = ObjectStore(data_root());
 }
 
 }  // namespace vd

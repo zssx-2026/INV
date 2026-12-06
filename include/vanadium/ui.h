@@ -11,6 +11,9 @@ class Emitter {
   Emitter(vd_event_cb cb, void* user) : cb_(cb), user_(user) {}
 
   void line(const std::string& text) const;
+  /* keep=true: the line keeps a trailing-dot animation running (spec phase
+     banners such as "Updating archive." updating to ".." and "..."). */
+  void line(const std::string& text, bool keep) const;
   void warn(const std::string& text) const;
   void status(const std::string& key, const std::string& text) const;
   void clear_status() const;

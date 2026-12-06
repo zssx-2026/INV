@@ -9,6 +9,18 @@ void Emitter::line(const std::string& text) const {
   if (!cb_) return;
   vd_event ev{};
   ev.kind = VD_EV_LINE;
+  ev.b = nullptr;
+  ev.a = text.c_str();
+  cb_(user_, &ev);
+}
+
+/* Spec phase banner ("Updating archive" -> "Updating archive." -> ".." -> "..."):
+   keep tells the shell to animate the trailing dots instead of printing once. */
+void Emitter::line(const std::string& text, bool keep) const {
+  if (!cb_) return;
+  vd_event ev{};
+  ev.kind = VD_EV_LINE;
+  ev.b = keep ? "keep" : nullptr;
   ev.a = text.c_str();
   cb_(user_, &ev);
 }
