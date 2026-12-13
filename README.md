@@ -12,6 +12,24 @@ large native **kernel** named **Vanadium**.
 
 Installer: NSIS (`inv-setup-<version>.exe`).
 
+## Signing in
+
+`inv login` signs in with an Infinity account and stores the credential used for
+remote operations:
+
+```powershell
+inv login                 # open the Infinity.Inc sign-in page
+inv login -token <pat>    # store a token by hand (e.g. a GitHub PAT)
+inv login -infinity <url> # point at another Infinity.Inc deployment
+```
+
+The maintained Infinity.Inc site is serverless (GitHub Pages at
+`infinity-studio-craft.github.io`). `inv login` opens its `/login/oauth` page with
+a loopback callback (`http://127.0.0.1:<port>/callback`); once the user approves,
+the identity returns to the callback and is saved. Credentials live in
+`%APPDATA%\inv\credentials.json`, keyed by host; the GitHub remote uses the same
+store via `-token`. `inv login -h`-style help lists the options.
+
 ## Layout
 
 | Path | Contents |
