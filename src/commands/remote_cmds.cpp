@@ -198,12 +198,31 @@ int threads_from(const std::vector<std::string>& args) {
 
 namespace {
 
-/* The maintained Infinity.Inc deployment is the GitHub Pages site (the old
-   traesite host is retired). It is serverless: a product obtains the account by
-   reading the Ed25519-signed account.json that the Infinity.Inc account page
-   exports. The site's own account.js declares that product read path as
-   %LOCALAPPDATA%\Infinity.Inc\account.json (PRODUCT_FILE_HINT). */
-constexpr const char* kInfinityDefaultBase = "https://zssx-2026.github.io/infinity";
+/* Percent-encode a query value (RFC 3986 unreserved kept as-is). */
+std::string login_url_encode(const std::string& text) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string out;
+  out.reserve(text.size() * 3);
+  for (unsigned char c : text) {
+    const bool plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                       (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+    if (plain) {
+      out += static_cast<char>(c);
+    } else {
+      out += '%';
+      out += hex[c >> 4];
+      out += hex[c & 0x0f];
+    }
+  }
+  return out;
+}
+
+/* The maintained Infinity.Inc site is the GitHub Pages deployment
+   (infinity-studio-craft.github.io); the traesite and zssx-2026 hosts are
+   retired. It is a static SPA: /login/oauth (web docs section 6) guides the user
+   through Infinity sign-in and redirects back to a caller-supplied redirecturl
+   with the identity (token/auther/status, or infinity_user/infinity_ns). */
+constexpr const char* kInfinityDefaultBase = "https://infinity-studio-craft.github.io";
 constexpr const char* kLoginAppName = "INV Designer";
 
 std::string host_of_url(const std::string& url) {
@@ -239,75 +258,80 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     return 0;
   }
 
-  /* Default: sign in with an Infinity account on the GitHub Pages site, then
-     read the signed account.json it exports (the serverless product handoff). */
+  /* Default: Infinity account sign-in via the GitHub Pages SPA /login/oauth. */
   std::string base = opt_value(args, "-infinity", std::string());
   if (base.empty() && pos.size() > 1 && starts_with(pos[1], "http")) base = pos[1];
   if (base.empty()) base = app.settings.get("infinity_url");
   if (base.empty()) base = kInfinityDefaultBase;
   while (!base.empty() && base.back() == '/') base.pop_back();
+  const std::string auther = name.empty() ? std::string(kLoginAppName) : name;
 
-  const std::string page = base + "/myself/";
-  app.ui.line("Sign in to Infinity.Inc and use \"Export account.json\" on the Account page.");
-  app.ui.line("If it does not open automatically, open: " + page);
+  /* Best-effort login token from the server; the static Pages build issues its
+     own client-side, so a failure here is not fatal. */
+  std::string ologin_token;
+  {
+    Json tb = Json::object();
+    tb.set("kind", Json("login"));
+    tb.set("product", Json("infinity"));
+    remote::HttpResponse tr = remote::post_json(base + "/api/auth/token", "", tb, 8000);
+    if (tr.ok()) {
+      auto tj = Json::try_parse(tr.body);
+      if (tj && tj->contains("token")) ologin_token = (*tj)["token"].as_string_or("");
+    }
+  }
+
+  int port = 0;
+  if (remote::ologin_listen(port) != 0) {
+    app.ui.warn("Cannot open a local callback port for the browser login.");
+    return 1;
+  }
+  const std::string redirect = "http://127.0.0.1:" + std::to_string(port) + "/callback";
+  std::string url = base + "/login/oauth/?redirecturl=" + login_url_encode(redirect) +
+                    "&from=" + login_url_encode("inv") +
+                    "&auther=" + login_url_encode(auther) + "&timeout=600";
+  if (!ologin_token.empty()) url += "&token=" + login_url_encode(ologin_token);
+
+  app.ui.line("Sign in to Infinity.Inc with your account in the browser.");
+  app.ui.line("If it does not open automatically, open this URL:");
+  app.ui.line("  " + url);
 #ifdef _WIN32
   if (reinterpret_cast<intptr_t>(
-          ShellExecuteA(nullptr, "open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32) {
+          ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32) {
     app.ui.warn("Could not open the browser automatically; open the URL above by hand.");
   }
 #endif
+  app.ui.line("Waiting for the Infinity sign-in to complete (up to 5 minutes)...");
 
-  std::vector<std::string> candidates;
-  {
-    const char* la = std::getenv("LOCALAPPDATA");
-    candidates.push_back(fs::join(fs::join(std::string(la ? la : ""), "Infinity.Inc"), "account.json"));
-    if (const char* up = std::getenv("USERPROFILE")) {
-      if (*up) candidates.push_back(fs::join(fs::join(std::string(up), "Downloads"), "account.json"));
+  std::string user;
+  std::string ns;
+  const i64 deadline = now_ms() + 300000;
+  bool got = false;
+  while (!app.ui.cancelled() && now_ms() < deadline) {
+    const int remain = static_cast<int>(deadline - now_ms());
+    std::string next_user;
+    std::string next_ns;
+    if (!remote::ologin_serve_once(remain, next_user, next_ns)) break; /* timed out */
+    if (!next_user.empty()) {
+      user = next_user;
+      ns = next_ns;
+      got = true;
+      break;
     }
+    app.ui.line("The browser is not signed in to Infinity yet; keep waiting...");
   }
-  app.ui.line("Waiting for the Infinity.Inc account.json for up to 4 minutes.");
-  app.ui.line("  expected at: " + candidates.front());
-
-  const i64 deadline = now_ms() + 240000;
-  std::string account_text;
-  while (!app.ui.cancelled() && now_ms() < deadline && account_text.empty()) {
-    for (const std::string& p : candidates) {
-      std::string text;
-      if (fs::read_file_opt(p, text) && !trim(text).empty()) {
-        account_text = text;
-        break;
-      }
-    }
-#ifdef _WIN32
-    if (account_text.empty()) Sleep(1000);
-#endif
-  }
-  if (account_text.empty()) {
-    app.ui.warn("No account.json appeared. In Infinity.Inc open the Account page and choose");
-    app.ui.line("  \"Export account.json\", then save it to: " + candidates.front());
+  remote::ologin_close();
+  if (!got) {
+    app.ui.warn("Login was not completed (timed out or cancelled).");
     return 1;
   }
 
-  auto parsed = Json::try_parse(account_text);
-  if (!parsed || !parsed->is_object()) {
-    app.ui.warn("account.json is not valid JSON.");
-    return 1;
+  remote::save_token(host_of_url(base), user, ologin_token.empty() ? std::string("infinity") : ologin_token);
+  if (starts_with(user, "approved")) {
+    app.ui.line("Infinity sign-in approved; credential saved for " + host_of_url(base) + ".");
+  } else {
+    app.ui.line("Logged in to Infinity as " + user +
+                (ns.empty() ? std::string() : " (" + ns + ")") + ".");
   }
-  const Json& acct = *parsed;
-  const std::string display =
-      (acct.contains("profile") && acct["profile"].contains("displayName"))
-          ? acct["profile"]["displayName"].as_string_or("") : std::string();
-  const std::string email =
-      (acct.contains("email") && acct["email"].contains("address"))
-          ? acct["email"]["address"].as_string_or("") : std::string();
-  const std::string sig =
-      (acct.contains("signature") && acct["signature"].contains("value"))
-          ? acct["signature"]["value"].as_string_or("") : std::string();
-  const std::string user = !display.empty() ? display : (!email.empty() ? email : std::string("infinity-account"));
-  remote::save_token(host_of_url(base), user, sig.empty() ? std::string("account.json") : sig);
-  app.ui.line("Logged in to Infinity as " + user +
-              (email.empty() ? std::string() : " (" + email + ")") + ".");
-  (void)kLoginAppName;
   return 0;
 }
 
