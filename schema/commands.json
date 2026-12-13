@@ -696,10 +696,10 @@
    "name": "login",
    "args": "[url]",
    "summary": {
-    "en": "Sign in with Infinity OAuth (opens the browser)",
-    "zh-cn": "使用 Infinity OAuth 登录（打开浏览器）",
-    "tr-cn": "使用 Infinity OAuth 登录（打开浏览器）",
-    "am-en": "Sign in with Infinity OAuth (opens the browser)"
+    "en": "Sign in with your Infinity.Inc account (opens the browser)",
+    "zh-cn": "使用 Infinity.Inc 账户登录（打开浏览器）",
+    "tr-cn": "使用 Infinity.Inc 账户登录（打开浏览器）",
+    "am-en": "Sign in with your Infinity.Inc account (opens the browser)"
    },
    "options": [
     {
@@ -730,16 +730,6 @@
       "zh-cn": "Infinity 站点地址（默认生产环境）",
       "tr-cn": "Infinity 站点地址（默认生产环境）",
       "am-en": "Infinity site base URL (default: production)"
-     }
-    },
-    {
-     "flag": "-page",
-     "arg": "<oauth|ologin>",
-     "summary": {
-      "en": "Infinity sign-in page (default oauth)",
-      "zh-cn": "Infinity 登录页（默认 oauth）",
-      "tr-cn": "Infinity 登录页（默认 oauth）",
-      "am-en": "Infinity sign-in page (default oauth)"
      }
     }
    ]

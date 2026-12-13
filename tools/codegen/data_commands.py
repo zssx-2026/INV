@@ -177,8 +177,8 @@ CMD = [
     },
     {
         "name": "login", "args": "[url]",
-        "en": "Sign in with Infinity OAuth (opens the browser)",
-        "zh": "使用 Infinity OAuth 登录（打开浏览器）",
+        "en": "Sign in with your Infinity.Inc account (opens the browser)",
+        "zh": "使用 Infinity.Inc 账户登录（打开浏览器）",
         "opts": [
             ("-token", "<token>", "Token to store", "要保存的令牌"),
             ("-name", "<user>", "Client name shown on the Infinity login page", "Infinity 登录页显示的客户端名称"),
