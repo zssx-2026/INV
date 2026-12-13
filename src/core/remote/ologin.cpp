@@ -158,8 +158,17 @@ bool ologin_serve_once(int timeout_ms, std::string& user, std::string& ns) {
     std::string query;
     const std::size_t q = target.find('?');
     if (q != std::string::npos) query = target.substr(q + 1);
-    const std::string next_user = query_value(query, "infinity_user");
-    const std::string next_ns = query_value(query, "infinity_ns");
+    std::string next_user = query_value(query, "infinity_user");
+    std::string next_ns = query_value(query, "infinity_ns");
+    /* The deployed Infinity OAuth/ologin page redirects back with
+       token/auther/status=approved (measured from views/auth.js), not the
+       infinity_user/ns the older docs describe. Accept either contract. */
+    const std::string status = query_value(query, "status");
+    const std::string auther = query_value(query, "auther");
+    if (next_user.empty() && status == "approved") {
+      next_user = auther.empty() ? std::string("approved") : ("approved:" + auther);
+      next_ns = "infinity";
+    }
     const std::string& body = next_user.empty() ? wait_body : ok_body;
     const std::string resp =
         "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"

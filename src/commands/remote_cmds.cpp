@@ -337,8 +337,12 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
 
   /* 3) Persist the credential under the Infinity host and confirm. */
   remote::save_token(host_of_url(base), user, ologin_token);
-  app.ui.line("Logged in to Infinity as " + user +
-              (ns.empty() ? std::string() : " (" + ns + ")") + ".");
+  if (starts_with(user, "approved")) {
+    app.ui.line("Infinity sign-in approved; credential saved for " + host_of_url(base) + ".");
+  } else {
+    app.ui.line("Logged in to Infinity as " + user +
+                (ns.empty() ? std::string() : " (" + ns + ")") + ".");
+  }
   return 0;
 }
 
