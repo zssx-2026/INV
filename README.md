@@ -19,6 +19,8 @@ remote operations:
 
 ```powershell
 inv login                 # open the Infinity.Inc sign-in page
+inv login -status         # show the current sign-in
+inv login -logout         # sign out (forget the stored credential)
 inv login -token <pat>    # store a token by hand (e.g. a GitHub PAT)
 inv login -infinity <url> # point at another Infinity.Inc deployment
 ```

@@ -731,6 +731,26 @@
       "tr-cn": "Infinity 站点地址（默认生产环境）",
       "am-en": "Infinity site base URL (default: production)"
      }
+    },
+    {
+     "flag": "-status",
+     "arg": "",
+     "summary": {
+      "en": "Show the current Infinity sign-in",
+      "zh-cn": "显示当前 Infinity 登录状态",
+      "tr-cn": "显示当前 Infinity 登录状态",
+      "am-en": "Show the current Infinity sign-in"
+     }
+    },
+    {
+     "flag": "-logout",
+     "arg": "",
+     "summary": {
+      "en": "Sign out and forget the stored credential",
+      "zh-cn": "退出登录并清除已存凭据",
+      "tr-cn": "退出登录并清除已存凭据",
+      "am-en": "Sign out and forget the stored credential"
+     }
     }
    ]
   },

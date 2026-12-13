@@ -183,6 +183,8 @@ CMD = [
             ("-token", "<token>", "Token to store", "要保存的令牌"),
             ("-name", "<user>", "Client name shown on the Infinity login page", "Infinity 登录页显示的客户端名称"),
             ("-infinity", "<url>", "Infinity site base URL (default: production)", "Infinity 站点地址（默认生产环境）"),
+            ("-status", "", "Show the current Infinity sign-in", "显示当前 Infinity 登录状态"),
+            ("-logout", "", "Sign out and forget the stored credential", "退出登录并清除已存凭据"),
             ("-page", "<oauth|ologin>", "Infinity sign-in page (default oauth)", "Infinity 登录页（默认 oauth）"),
         ],
     },

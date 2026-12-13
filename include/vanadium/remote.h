@@ -122,7 +122,9 @@ bool parse_repo_url(const std::string& url, std::string& owner, std::string& rep
 
 /* Credentials store: %APPDATA%/inv/credentials.json */
 std::string load_token(const std::string& host);
+std::string load_user(const std::string& host);
 void save_token(const std::string& host, const std::string& user, const std::string& token);
+bool forget_token(const std::string& host);
 
 /* Infinity Ologin browser login. ologin_listen() opens a loopback listener on an
    ephemeral port and reports it; ologin_serve_once() blocks for the redirect back

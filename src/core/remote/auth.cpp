@@ -54,4 +54,25 @@ void save_token(const std::string& host, const std::string& user, const std::str
   fs::write_file_atomic(path, store.dump(2));
 }
 
+std::string load_user(const std::string& host) {
+  Json store = load_store();
+  if (!store.contains("hosts")) return {};
+  const Json& hosts = store["hosts"];
+  if (!hosts.is_object() || !hosts.contains(host)) return {};
+  const Json& entry = hosts[host];
+  if (!entry.is_object() || !entry.contains("user")) return {};
+  return entry["user"].as_string_or("");
+}
+
+bool forget_token(const std::string& host) {
+  Json store = load_store();
+  if (!store.contains("hosts") || !store["hosts"].is_object()) return false;
+  if (!store["hosts"].contains(host)) return false;
+  store["hosts"].set(host, Json());
+  std::string path = credentials_path();
+  fs::mkdirs(fs::parent(path));
+  fs::write_file_atomic(path, store.dump(2));
+  return true;
+}
+
 }  // namespace vd::remote

@@ -242,6 +242,30 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
   const std::string token = opt_value(args, "-token", std::string());
   const std::string name = opt_value(args, "-name", std::string());
 
+  /* -status / -logout inspect or clear the stored Infinity credential. */
+  if (has_flag(args, "-status") || has_flag(args, "-logout")) {
+    std::string host_base = opt_value(args, "-infinity", std::string());
+    if (host_base.empty()) host_base = app.settings.get("infinity_url");
+    if (host_base.empty()) host_base = kInfinityDefaultBase;
+    while (!host_base.empty() && host_base.back() == '/') host_base.pop_back();
+    const std::string host = host_of_url(host_base);
+    if (has_flag(args, "-logout")) {
+      if (remote::forget_token(host)) {
+        app.ui.line("Signed out of " + host + ".");
+      } else {
+        app.ui.line("No stored credential for " + host + ".");
+      }
+      return 0;
+    }
+    if (remote::load_token(host).empty()) {
+      app.ui.line("Not signed in to " + host + ".");
+    } else {
+      const std::string who = remote::load_user(host);
+      app.ui.line("Signed in to " + host + " as " + (who.empty() ? std::string("(unknown)") : who) + ".");
+    }
+    return 0;
+  }
+
   /* Manual token path (e.g. a GitHub PAT) stays available and unchanged. */
   if (!token.empty()) {
     std::string url = pos.size() > 1 ? pos[1] : app.settings.get("defult_remote_basic_url");
