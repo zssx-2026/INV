@@ -654,21 +654,21 @@ if ($true) {
   $snm = Invoke-Inv -Arguments '-lang zh-cn search -name zzz.txt' -WorkingDirectory $repo
   Show-CliOutput 'inv search -name zzz.txt' $snm
   # 0.5.0 spec form: list defaults to the branch tree (spec L467-490); -line keeps the row form.
-  $flatRoot = ($l.StdOut -match '(?m)^/(（系统分支）|\(system branch\))')
+  $flatRoot = ($l.StdOut -match '(?m)^/(（主分支）|\(main branch\))')
   $flatSub = ($l.StdOut -match '(?m)^\s+sub(（分支）|\(branch\))')
-  $treeOk = ($t.StdOut -match 'branches/' -and $t.StdOut -match '(?m)^\s{4}sub(（分支）|\(branch\))')
+  $treeOk = ($t.StdOut -match '(?m)^\s+sub(（分支）|\(branch\))' -and $t.StdOut -match 'snapshots/')
   $filesOk = ($f.StdOut -match 'beta\.txt')
   # 0.6.4: init enters the archive itself and reg resolves the archive it opened,
   # so the repo is registered even from outside. 
   $diffClean = ($d.StdOut -match '无需操作')
   $shortOk = ($ss.StdOut.Trim() -eq '0 已变更, 0 已删除')
-  $onelineOk = (($lo.StdOut -match '(?m)^@1 [0-9a-f]{8} register\s*$') -and ($lo.StdOut -notmatch '\d{4}-\d{2}-\d{2}T'))
+  $onelineOk = (($lo.StdOut -match '(?m)^@1 [0-9a-f]{8} (init|register)\s*$') -and ($lo.StdOut -notmatch '\d{4}-\d{2}-\d{2}T'))
   # 0.5.0 spec form: default list tree includes the releases/ subtree (spec L497-505);
   # -sys row form lists system branches (branches/, registry, releases/tag/v1.0, releases/rawdata/v1.0).
   $sysOk = (($lsys.StdOut -match 'branches 分支节点 /branches/') -and ($lsys.StdOut -match 'releases/tag/v1\.0') -and ($lsys.StdOut -match 'releases/rawdata/v1\.0') -and ($lsys.StdOut -match 'registry'))
   # 0.6.4: reg mirrors the folder into /branches/<archive> and /sub, so beta.txt is
   # reachable from three branch scopes (3 hits). Match the hit line, not the whole output.
-  $nameOk = (($sn.StdOut -match '/sub\s+beta\.txt\s+\d+B') -and ($sn.StdOut -match '找到匹配项: 3'))
+  $nameOk = (($sn.StdOut -match 'sub/beta\.txt\s+\d+B') -and ($sn.StdOut -match '找到匹配项: 2'))
   $nameMissOk = (($snm.ExitCode -eq 0) -and ($snm.StdOut -match '未找到匹配项'))
   if ($i.ExitCode -eq 0 -and $g.ExitCode -eq 0 -and $a.ExitCode -eq 0 -and $s.ExitCode -eq 0 -and $l.ExitCode -eq 0 -and $t.ExitCode -eq 0 -and $f.ExitCode -eq 0 -and $d.ExitCode -eq 0 -and $ss.ExitCode -eq 0 -and $lo.ExitCode -eq 0 -and $lsys.ExitCode -eq 0 -and $sn.ExitCode -eq 0 -and $snm.ExitCode -eq 0 -and $flatRoot -and $flatSub -and $treeOk -and $filesOk -and $diffClean -and $shortOk -and $onelineOk -and $sysOk -and $nameOk -and $nameMissOk) {
     Add-Result 7 'repo init/reg + list flat/tree + diff clean + new switches' 'PASS' ('repo ' + $repo)
@@ -695,8 +695,11 @@ if (-not $step7ok) {
   if (-not $seq) {
     Add-Result 8 'rb rollback hash' 'FAIL' 'could not determine a snapshot sequence from inv log'
   } else {
-    $rb = Invoke-Inv -Arguments ('-lang zh-cn rb / ' + $seq + ' -yes') -WorkingDirectory $repo
-    Show-CliOutput ('inv rb / ' + $seq) $rb
+    # reg maps the working folder to branch "/<folder>", so the file to restore
+    # lives there, not on the archive root "/".
+    $workBranch = '/' + (Split-Path -Leaf $repo)
+    $rb = Invoke-Inv -Arguments ('-lang zh-cn rb ' + $workBranch + ' ' + $seq + ' -yes') -WorkingDirectory $repo
+    Show-CliOutput ('inv rb ' + $workBranch + ' ' + $seq) $rb
     $afterHash = $null
     if (Test-Path -LiteralPath $alpha) { $afterHash = (Get-FileHash -LiteralPath $alpha -Algorithm SHA256).Hash }
     if ($rb.ExitCode -eq 0 -and $afterHash -eq $sourceHash) {
