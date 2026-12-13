@@ -266,18 +266,28 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
   while (!base.empty() && base.back() == '/') base.pop_back();
   const std::string auther = name.empty() ? std::string(kLoginAppName) : name;
 
-  /* Best-effort login token from the server; the static Pages build issues its
-     own client-side, so a failure here is not fatal. */
+  /* Best-effort login token from the server; the static Pages build has no
+     /api/auth/token and issues its own client-side, so any failure here is
+     ignored (request() returns the status without throwing on non-2xx). */
   std::string ologin_token;
-  {
+  try {
     Json tb = Json::object();
     tb.set("kind", Json("login"));
     tb.set("product", Json("infinity"));
-    remote::HttpResponse tr = remote::post_json(base + "/api/auth/token", "", tb, 8000);
-    if (tr.ok()) {
+    remote::HttpOptions opt;
+    opt.method = "POST";
+    opt.timeout_ms = 8000;
+    opt.retries = 0;
+    opt.headers.emplace_back("Content-Type", "application/json");
+    opt.headers.emplace_back("Accept", "application/json");
+    opt.body = tb.dump();
+    remote::HttpResponse tr = remote::request(base + "/api/auth/token", opt);
+    if (tr.status >= 200 && tr.status < 300) {
       auto tj = Json::try_parse(tr.body);
       if (tj && tj->contains("token")) ologin_token = (*tj)["token"].as_string_or("");
     }
+  } catch (const Failure&) {
+    /* No token endpoint on this host; the login page supplies the token. */
   }
 
   int port = 0;
