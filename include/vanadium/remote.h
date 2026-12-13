@@ -124,4 +124,12 @@ bool parse_repo_url(const std::string& url, std::string& owner, std::string& rep
 std::string load_token(const std::string& host);
 void save_token(const std::string& host, const std::string& user, const std::string& token);
 
+/* Infinity Ologin browser login. ologin_listen() opens a loopback listener on an
+   ephemeral port and reports it; ologin_serve_once() blocks for the redirect back
+   from the Infinity login page (?infinity_user=..&infinity_ns=..) and returns the
+   captured identity; ologin_close() releases the listener. */
+int ologin_listen(int& port_out);
+bool ologin_serve_once(int timeout_ms, std::string& user, std::string& ns);
+void ologin_close();
+
 }  // namespace vd::remote

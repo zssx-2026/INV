@@ -177,11 +177,13 @@ CMD = [
     },
     {
         "name": "login", "args": "[url]",
-        "en": "Store a GitHub token for this machine",
-        "zh": "在本机保存 GitHub 令牌",
+        "en": "Sign in with Infinity OAuth (opens the browser)",
+        "zh": "使用 Infinity OAuth 登录（打开浏览器）",
         "opts": [
             ("-token", "<token>", "Token to store", "要保存的令牌"),
-            ("-name", "<user>", "Account name to store the token under", "保存令牌所用的账号名"),
+            ("-name", "<user>", "Client name shown on the Infinity login page", "Infinity 登录页显示的客户端名称"),
+            ("-infinity", "<url>", "Infinity site base URL (default: production)", "Infinity 站点地址（默认生产环境）"),
+            ("-page", "<oauth|ologin>", "Infinity sign-in page (default oauth)", "Infinity 登录页（默认 oauth）"),
         ],
     },
     {

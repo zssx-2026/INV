@@ -196,39 +196,149 @@ int threads_from(const std::vector<std::string>& args) {
 
 }  // namespace
 
+namespace {
+
+/* Percent-encode a value for a query string (RFC 3986 unreserved kept as-is). */
+std::string login_url_encode(const std::string& text) {
+  static const char* hex = "0123456789ABCDEF";
+  std::string out;
+  out.reserve(text.size() * 3);
+  for (unsigned char c : text) {
+    const bool plain = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                       (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~';
+    if (plain) {
+      out += static_cast<char>(c);
+    } else {
+      out += '%';
+      out += hex[c >> 4];
+      out += hex[c & 0x0f];
+    }
+  }
+  return out;
+}
+
+/* Default Infinity site and the client name shown on the consent/login page. */
+constexpr const char* kInfinityDefaultBase = "https://37p7lt87mdv4yo5s604.traesite.cn";
+constexpr const char* kLoginAppName = "INV Designer";
+
+std::string host_of_url(const std::string& url) {
+  std::string host = url;
+  const std::size_t scheme = host.find("://");
+  if (scheme != std::string::npos) host = host.substr(scheme + 3);
+  const std::size_t slash = host.find('/');
+  if (slash != std::string::npos) host = host.substr(0, slash);
+  return host;
+}
+
+}  // namespace
+
 int cmd_login(App& app, const std::vector<std::string>& args) {
   load_settings(app);
   const std::vector<std::string> pos = positionals(args);
-  std::string url = pos.size() > 1 ? pos[1] : app.settings.get("defult_remote_basic_url");
-  if (url.empty()) url = "https://github.com";
-  std::string host = "github.com";
-  if (starts_with(url, "http")) {
-    std::string rest = url.substr(url.find("://") + 3);
-    const std::size_t slash = rest.find('/');
-    host = slash == std::string::npos ? rest : rest.substr(0, slash);
-  }
-  std::string token = opt_value(args, "-token", std::string());
+  const std::string token = opt_value(args, "-token", std::string());
   const std::string name = opt_value(args, "-name", std::string());
-  if (token.empty()) {
-    app.ui.line(msgf("login.token_hint", host));
-    if (!app.ui.prompt(msg("login.token_prompt"), "token")) return 1;
-    token = opt_value(args, "-token", std::string());
-    if (token.empty()) {
-      app.ui.warn(msg("login.no_token"));
-      return 1;
+
+  /* Manual token path (e.g. a GitHub PAT) stays available and unchanged. */
+  if (!token.empty()) {
+    std::string url = pos.size() > 1 ? pos[1] : app.settings.get("defult_remote_basic_url");
+    if (url.empty()) url = "https://github.com";
+    const std::string host = starts_with(url, "http") ? host_of_url(url) : "github.com";
+    remote::save_token(host, name, token);
+    std::string login = "?";
+    if (host == "github.com") {
+      remote::Github gh(token);
+      Json me = gh.user();
+      if (me.contains("login")) login = me["login"].as_string();
     }
+    app.ui.line(msgf2("login.saved", host, login));
+    return 0;
   }
-  remote::save_token(host, name, token);
-  /* GitHub /user works for the login check; gitee/gitcode/gitlab use other
-     endpoints (gitee: /api/v5/user, gitlab: /user PRIVATE-TOKEN) — keep the
-     saved confirmation without a network round-trip there for now. */
-  std::string login = "?";
-  if (host == "github.com") {
-    remote::Github gh(token);
-    Json me = gh.user();
-    if (me.contains("login")) login = me["login"].as_string();
+
+  /* Default: sign in with an Infinity account, opening the browser (Ologin). */
+  std::string base = opt_value(args, "-infinity", std::string());
+  if (base.empty() && pos.size() > 1 && starts_with(pos[1], "http")) base = pos[1];
+  if (base.empty()) base = app.settings.get("infinity_url");
+  if (base.empty()) base = kInfinityDefaultBase;
+  while (!base.empty() && base.back() == '/') base.pop_back();
+  const std::string auther = name.empty() ? std::string(kLoginAppName) : name;
+
+  /* 1) Ask Infinity for a one-time login token (ioat-<ttl>-<base64>). */
+  Json token_body = Json::object();
+  token_body.set("kind", Json("login"));
+  token_body.set("product", Json("infinity"));
+  remote::HttpResponse token_resp =
+      remote::post_json(base + "/api/auth/token", "", token_body, 20000);
+  std::string ologin_token;
+  if (token_resp.ok()) {
+    auto parsed = Json::try_parse(token_resp.body);
+    if (parsed && parsed->contains("token")) ologin_token = (*parsed)["token"].as_string_or("");
   }
-  app.ui.line(msgf2("login.saved", host, login));
+  if (ologin_token.empty()) {
+    app.ui.warn("Cannot reach the Infinity login service at " + base + " (HTTP " +
+                std::to_string(token_resp.status) + ").");
+    app.ui.line("Use -token <token> to save a token manually, or -infinity <url> to pick another site.");
+    return 1;
+  }
+
+  /* 2) Open a loopback listener to catch the redirect back from the page. */
+  int port = 0;
+  if (remote::ologin_listen(port) != 0) {
+    app.ui.warn("Cannot open a local callback port for the browser login.");
+    return 1;
+  }
+  const std::string redirect = "http://127.0.0.1:" + std::to_string(port) + "/callback";
+  /* -page oauth (default) uses Infinity's OAuth/在线验证 page, which hands the
+     identity straight back when the browser already has a session; -page ologin
+     falls back to the account+password page. */
+  std::string page = to_lower(opt_value(args, "-page", std::string("oauth")));
+  if (page != "ologin") page = "oauth";
+  const std::string ologin = base + "/login/" + page + "?redirecturl=" + login_url_encode(redirect) +
+                             "&token=" + login_url_encode(ologin_token) +
+                             "&from=" + login_url_encode("inv") +
+                             "&auther=" + login_url_encode(auther) + "&timeout=300";
+
+  app.ui.line("Sign in to Infinity with your account in the browser.");
+  app.ui.line("If it does not open automatically, paste this URL into your browser:");
+  app.ui.line("  " + ologin);
+#ifdef _WIN32
+  const HINSTANCE opened =
+      ShellExecuteA(nullptr, "open", ologin.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+  if (reinterpret_cast<intptr_t>(opened) <= 32) {
+    app.ui.warn("Could not open the browser automatically; open the URL above by hand.");
+  }
+#endif
+  app.ui.line("Waiting for the Infinity sign-in to complete (up to 5 minutes)...");
+
+  /* Keep listening across empty bounces: the OAuth page returns immediately when
+     the browser has no Infinity session yet, so the user may need to sign in
+     before a redirect carrying the identity arrives. */
+  std::string user;
+  std::string ns;
+  const i64 deadline = now_ms() + 300000;
+  bool got = false;
+  while (!app.ui.cancelled() && now_ms() < deadline) {
+    const int remain = static_cast<int>(deadline - now_ms());
+    std::string next_user;
+    std::string next_ns;
+    if (!remote::ologin_serve_once(remain, next_user, next_ns)) break; /* timed out */
+    if (!next_user.empty()) {
+      user = next_user;
+      ns = next_ns;
+      got = true;
+      break;
+    }
+    app.ui.line("The browser is not signed in to Infinity yet; keep waiting...");
+  }
+  remote::ologin_close();
+  if (!got) {
+    app.ui.warn("Login was not completed (timed out or cancelled).");
+    return 1;
+  }
+
+  /* 3) Persist the credential under the Infinity host and confirm. */
+  remote::save_token(host_of_url(base), user, ologin_token);
+  app.ui.line("Logged in to Infinity as " + user +
+              (ns.empty() ? std::string() : " (" + ns + ")") + ".");
   return 0;
 }
 
@@ -243,6 +353,8 @@ int cmd_download(App& app, const std::vector<std::string>& args) {
   std::string url_name = fs::filename(clean_url);
   if (url_name.empty()) url_name = "download.bin";
   std::string out_path = opt_value(args, "-out", std::string());
+  if (out_path.empty()) out_path = opt_value(args, "-o", std::string());
+  if (out_path.empty()) out_path = opt_value(args, "-output", std::string());
   if (out_path.empty()) out_path = opt_value(args, "-path", std::string());
   if (out_path.empty()) {
     out_path = fs::join(app.cwd, url_name);
@@ -809,6 +921,126 @@ int version_cmp(const std::string& a, const std::string& b) {
 
 }  // namespace
 
+/* ------------------------------------------------- update sources / region */
+/* 0.6.6: every release exists on two hosts (GitHub + Gitee). The region probe
+   picks which one we try first: mainland China prefers gitee, everywhere else
+   prefers github. A failed source prints its error, then the next one runs. */
+
+struct UpdateRelease {
+  Json rel;
+  std::string host;      /* github.com | gitee.com */
+  std::string owner;
+  std::string repo;
+  std::string slug;      /* owner/repo as spelled by that host */
+  std::string error;     /* host-level failure text, empty on success */
+};
+
+/* Region probe: -cn/-intl force it, the environment override helps CI, and
+   otherwise a tiny JSON geo lookup decides. Unknown => international order. */
+bool prefer_gitee(App& app, const std::vector<std::string>& args) {
+  if (has_flag(args, "-cn")) return true;
+  if (has_flag(args, "-intl")) return false;
+  const char* env = std::getenv("INV_REGION");
+  if (env && *env) {
+    const std::string e = to_lower(env);
+    if (e == "cn" || e == "china" || e == "gitee") return true;
+    return false;
+  }
+  const std::string cache = fs::join(app.home, ".inv-region");
+  i64 stamp = 0;
+  if (fs::exists(cache)) {
+    const std::string raw = fs::read_file(cache);
+    const std::size_t bar = raw.find('|');
+    if (bar != std::string::npos) {
+      try { stamp = std::stoll(raw.substr(0, bar)); } catch (...) { stamp = 0; }
+      if (now_ms() - stamp < 24LL * 3600 * 1000) return raw.substr(bar + 1) == "gitee";
+    }
+  }
+  bool gitee_first = false;
+  const std::string tmp = fs::join(fs::temp_dir(), "inv-region.json");
+  if (remote::download_segmented("https://ipinfo.io/json", tmp, 1, nullptr, nullptr)) {
+    const std::string body = to_lower(fs::read_file(tmp));
+    fs::remove_file(tmp);
+    const std::size_t k = body.find("\"country\"");
+    if (k != std::string::npos) {
+      const std::size_t q1 = body.find('"', body.find(':', k));
+      const std::size_t q2 = q1 == std::string::npos ? q1 : body.find('"', q1 + 1);
+      if (q1 != std::string::npos && q2 != std::string::npos) {
+        gitee_first = body.substr(q1 + 1, q2 - q1 - 1) == "cn";
+      }
+    }
+  } else {
+    fs::remove_file(tmp);
+  }
+  fs::write_file_atomic(cache, std::to_string(now_ms()) + "|" + (gitee_first ? "gitee" : "github"));
+  return gitee_first;
+}
+
+/* Fetch this version's release from one host. Errors are returned, not thrown,
+   so the caller can print them and move on to the next source. */
+UpdateRelease fetch_source(App& app, const std::string& host, const std::string& owner,
+                           const std::string& repo, const std::string& tag,
+                           const std::vector<std::string>& args) {
+  UpdateRelease out;
+  out.host = host;
+  out.owner = owner;
+  out.repo = repo;
+  out.slug = owner + "/" + repo;
+  try {
+    remote::Github gh = github_for(app, host);
+    Json rel;
+    if (has_flag(args, "-opre") || has_flag(args, "-osnap") || has_flag(args, "-oofc")) {
+      Json all = gh.list_releases(owner, repo, 30);
+      if (all.is_array()) {
+        for (std::size_t i = 0; i < all.size(); ++i) {
+          const Json& r = all[i];
+          const bool pre = r["prerelease"].as_bool(false);
+          const std::string t = r["tag_name"].as_string_or("");
+          const bool snapshot_like =
+              t.rfind("inv-", 0) == 0 && t.find("snapshot") != std::string::npos;
+          if (has_flag(args, "-opre") && !pre) continue;
+          if (has_flag(args, "-osnap") && !(pre && snapshot_like)) continue;
+          if (has_flag(args, "-oofc") && (pre || snapshot_like)) continue;
+          rel = r;
+          break;
+        }
+      }
+    } else {
+      rel = gh.get_release(owner, repo, tag);
+    }
+    out.rel = rel.is_object() ? rel : Json::object();
+  } catch (const Failure& f) {
+    out.error = f.message;
+    if (!f.detail.empty()) out.error += " | " + f.detail;
+  } catch (const std::exception& e) {
+    out.error = e.what();
+  } catch (...) {
+    out.error = "unknown failure";
+  }
+  return out;
+}
+
+/* Installer asset wins newest-first; returns false when the release has none. */
+bool pick_setup(const Json& rel, const std::string& best_of_flags, bool only_ofc,
+                std::string* version, std::string* url, std::string* name) {
+  if (!rel.is_object() || !rel.contains("assets")) return false;
+  const Json& assets = rel["assets"];
+  for (std::size_t i = 0; i < assets.size(); ++i) {
+    const Json& a = assets[i];
+    const std::string n = a["name"].as_string_or("");
+    if (n.rfind("inv-setup-", 0) != 0 || n.size() < 14) continue;
+    const std::string ver = n.substr(10, n.size() - 14);
+    if (ver.find("snapshot") != std::string::npos && only_ofc) continue;
+    if (version->empty() || version_cmp(ver, *version) > 0) {
+      *version = ver;
+      *url = a["browser_download_url"].as_string_or("");
+      *name = n;
+    }
+  }
+  (void)best_of_flags;
+  return !version->empty();
+}
+
 int cmd_update(App& app, const std::vector<std::string>& args) {
   const i64 started = now_ms();
   const bool check_only = has_flag(args, "-check");
@@ -836,6 +1068,10 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
     app.ui.line("    -osnap snapshot channel only");
     app.ui.line("    -oofc official channel only");
     app.ui.line("    -openpage open that version's page");
+    app.ui.line("    -gh github source only");
+    app.ui.line("    -gitee gitee source only");
+    app.ui.line("    -cn prefer gitee (mainland China)");
+    app.ui.line("    -intl prefer github (outside mainland China)");
     return 0;
   }
   if (((int)only_pre + (int)only_snap + (int)only_ofc) > 1) {
@@ -854,32 +1090,46 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
     owner = channel_repo.substr(0, slash);
     repo = channel_repo.substr(slash + 1);
   }
-  remote::Github gh = github_for(app, "github.com");
-  /* Channel selection: stable=tag inv; prerelease/snapshot live on inv-<ver>
-     tags. -opre/-osnap/-oofc filter which release may win (spec 766-768). */
-  const bool want_channel_filter = only_pre || only_snap || only_ofc;
+  /* Two sources per release. Order by region: mainland China -> gitee first,
+     elsewhere -> github first. The first source that yields an installer is
+     used; a failing source prints its own error before the next one runs. */
+  const bool cn = prefer_gitee(app, args);
+  const std::string gh_owner = "zssx-2026", gh_repo = "Infinity-Vanade";
+  const std::string gitee_owner = "zssx2026", gitee_repo = "Infinity-Vanade";
+  const std::string tag = "inv-" + std::string(kVersion);
+  std::vector<std::string> order;
+  order.push_back(cn ? "gitee.com" : "github.com");
+  order.push_back(cn ? "github.com" : "gitee.com");
+  if (has_flag(args, "-gitee")) { order.clear(); order.push_back("gitee.com"); }
+  if (has_flag(args, "-gh")) { order.clear(); order.push_back("github.com"); }
   Json rel;
-  if (want_channel_filter) {
-    Json all = gh.list_releases(owner, repo, 30);
-    if (all.is_array()) {
-      for (std::size_t i = 0; i < all.size(); ++i) {
-        const Json& r = all[i];
-        const bool pre = r["prerelease"].as_bool(false);
-        const std::string tag = r["tag_name"].as_string_or("");
-        const bool snapshot_like = tag.rfind("inv-", 0) == 0 &&
-            tag.find("snapshot") != std::string::npos;
-        if (only_pre && !pre) continue;
-        if (only_snap && !(pre && snapshot_like)) continue;
-        if (only_ofc && (pre || snapshot_like)) continue;
-        rel = r;
-        break;
-      }
+  std::string rel_host, best_version, best_url, best_name;
+  bool have_release = false;
+  for (std::size_t oi = 0; oi < order.size(); ++oi) {
+    const std::string host = order[oi];
+    const bool is_gitee = host == "gitee.com";
+    const std::string owner = is_gitee ? gitee_owner : gh_owner;
+    const std::string repo = is_gitee ? gitee_repo : gh_repo;
+    UpdateRelease got = fetch_source(app, host, owner, repo, tag, args);
+    if (!got.error.empty()) {
+      app.ui.line("[" + host + "] " + got.error);
+      continue;
     }
-    if (!rel.is_object()) rel = Json::object();
-  } else {
-    rel = gh.get_release(owner, repo, "inv");
+    std::string v, u, n;
+    if (!pick_setup(got.rel, std::string(), only_ofc, &v, &u, &n)) {
+      app.ui.line("[" + host + "] no installer asset in the release channel.");
+      continue;
+    }
+    rel = got.rel;
+    rel_host = host;
+    best_version = v;
+    best_url = u;
+    best_name = n;
+    have_release = true;
+    if (oi > 0) app.ui.line("Switched to " + host + ".");
+    break;
   }
-  if (!rel.contains("assets") || rel["assets"].size() == 0) {
+  if (!have_release) {
     app.ui.error(4014, msg("clone.no_pack"));
     return 1;
   }
@@ -897,27 +1147,7 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
     app.ui.line("Release page is opened.");
     return 0;
   }
-  /* Latest setup asset: inv-setup-<version>.exe, newest wins. */
-  std::string best_version, best_url, best_name;
-  {
-    const Json& assets = rel["assets"];
-    for (std::size_t i = 0; i < assets.size(); ++i) {
-      const Json& a = assets[i];
-      const std::string name = a["name"].as_string_or("");
-      if (name.rfind("inv-setup-", 0) != 0 || name.size() < 4 + 4 + 4) continue;
-      std::string ver = name.substr(10, name.size() - 14);  // strip inv-setup- and .exe
-      if (ver.find("snapshot") != std::string::npos && only_ofc) continue;
-      if (best_version.empty() || version_cmp(ver, best_version) > 0) {
-        best_version = ver;
-        best_url = a["browser_download_url"].as_string_or("");
-        best_name = name;
-      }
-    }
-  }
-  if (best_version.empty()) {
-    app.ui.error(4015, "no installer asset in the release channel");
-    return 1;
-  }
+  const bool want_channel_filter = only_pre || only_snap || only_ofc;
   const int cmp = version_cmp(best_version, kVersion);
   if (cmp <= 0 && !want_channel_filter) {
     app.ui.line("You are already on the latest version " + std::string(kVersion) + ".");
@@ -945,12 +1175,33 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
   fs::mkdirs(cache_dir);
   const std::string setup_path = fs::join(cache_dir, best_name);
   app.ui.status("update.download", "Downloading");
-  const bool ok = remote::download_segmented(best_url, setup_path, threads_from(args), &app.ui, nullptr);
+  bool ok = remote::download_segmented(best_url, setup_path, threads_from(args), &app.ui, nullptr);
   app.ui.clear_status();
   if (!ok) {
     if (app.ui.cancelled()) { app.ui.line(msg("ui.cancelled")); return 130; }
-    app.ui.error(4016, "Download failed: " + best_url);
-    return 1;
+    app.ui.line("[" + rel_host + "] download failed: " + best_url);
+    /* fail over to the other host: same release name, other mirror */
+    const std::string alt_host = rel_host == "gitee.com" ? "github.com" : "gitee.com";
+    const bool alt_gitee = alt_host == "gitee.com";
+    UpdateRelease alt = fetch_source(app, alt_host, alt_gitee ? gitee_owner : gh_owner,
+                                     alt_gitee ? gitee_repo : gh_repo, tag, args);
+    std::string av, au, an;
+    if (!alt.error.empty()) {
+      app.ui.line("[" + alt_host + "] " + alt.error);
+    } else if (!pick_setup(alt.rel, std::string(), only_ofc, &av, &au, &an)) {
+      app.ui.line("[" + alt_host + "] no installer asset in the release channel.");
+    } else {
+      app.ui.line("Switched to " + alt_host + ".");
+      app.ui.status("update.download", "Downloading");
+      ok = remote::download_segmented(au, setup_path, threads_from(args), &app.ui, nullptr);
+      app.ui.clear_status();
+      if (ok) { rel = alt.rel; rel_host = alt_host; best_version = av; best_url = au; best_name = an; }
+      else if (app.ui.cancelled()) { app.ui.line(msg("ui.cancelled")); return 130; }
+    }
+    if (!ok) {
+      app.ui.error(4016, "Download failed: " + tag + " from gitee.com and github.com");
+      return 1;
+    }
   }
 
   /* Verify SHA256 against SHA256SUMS.txt in the same release. */

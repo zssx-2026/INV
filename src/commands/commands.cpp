@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.6.6";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.6.9";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -782,9 +782,11 @@ int cmd_set(App& app, const std::vector<std::string>& args) {
 }
 
 int cmd_init(App& app, const std::vector<std::string>& args) {
-  std::string target = args.size() > 1 && !starts_with(args[1], "-") ? args[1] : app.cwd;
-  target = fs::absolute(target);
-  (void)app;
+  /* init takes no positional: the archive is always the current working
+     directory. A positional would make "inv init repo" create <cwd>/repo while
+     the process keeps working in <cwd> (the 0.6.9 smoke showed exactly that:
+     init reported success and the next command saw "not an inv archive"). */
+  const std::string target = fs::absolute(app.cwd);
   if (Archive::looks_like_archive(target)) {
     app.ui.warn(msg("init.exists"));
     /* Pre-.inv archives (or workspaces whose .inv was wiped) would never be
@@ -885,7 +887,31 @@ int cmd_status(App& app, const std::vector<std::string>& args) {
     /* Compact form for scripting: one line per path, then a one-line summary. */
     std::vector<std::string> deleted;
     std::set<std::string> added;
-    auto changed = a.scan_working_tree(a.root(), &deleted, &added);
+    /* 0.6.9: directory entries carry an mtime, not a hash, so a bare scan reports
+     every folder as changed. Diff on files; a directory counts as changed only
+     when one of the paths below it is. */
+  auto raw = a.scan_working_tree(a.root(), &deleted, &added);
+  std::set<std::string> live;
+  for (const auto& e : raw)
+    if (!e.dir) live.insert(e.path);
+  for (auto it = added.begin(); it != added.end();) {
+    if (raw.end() == std::find_if(raw.begin(), raw.end(),
+                                  [&](const Entry& e) { return e.path == *it && !e.dir; }))
+      it = added.erase(it);
+    else
+      ++it;
+  }
+  std::vector<Entry> changed;
+  for (const auto& e : raw) {
+    if (!e.dir) { changed.push_back(e); continue; }
+    bool child = false;
+    for (const auto& p : live) {
+      if (p.size() > e.path.size() && p.compare(0, e.path.size(), e.path) == 0 &&
+          p[e.path.size()] == '/') { child = true; break; }
+    }
+    if (child) continue;
+    changed.push_back(e);
+  }
     for (const auto& e : changed) {
       app.ui.line(std::string(added.count(e.path) ? "A  " : "M  ") + e.path);
     }
@@ -941,7 +967,16 @@ int cmd_status(App& app, const std::vector<std::string>& args) {
 
 int cmd_log(App& app, const std::vector<std::string>& args) {
   Archive a = open_here(app);
-  const std::string branch = opt_value(args, "-branch", "/");
+  /* A branch may also be named positionally: "inv log /repo". */
+  std::string branch = opt_value(args, "-branch", std::string());
+  if (branch.empty()) {
+    for (std::size_t i = 1; i < args.size(); ++i) {
+      if (args[i].empty() || args[i][0] == '-') continue;
+      branch = args[i];
+      break;
+    }
+  }
+  if (branch.empty()) branch = "/";
   std::size_t limit = 20;
   const std::string limit_text = opt_value(args, "-limit", opt_value(args, "-n", std::string()));
   if (!limit_text.empty()) limit = static_cast<std::size_t>(std::atoll(limit_text.c_str()));
@@ -1015,7 +1050,7 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
   /* Registering requires an initialised workspace: the registry directory
      <cwd>/.inv must already exist. It is never created implicitly. */
   const bool cwd_ready = workspace_initialized(app.cwd);
-  /* 0.6.6: a subdirectory of an initialised workspace is a valid place to run
+  /* 0.6.9: a subdirectory of an initialised workspace is a valid place to run
      "add": the archive is the one found upwards, and the folder becomes its own
      branch below it (find_archive_root already walks up). */
   const bool inside_archive = !find_archive_root(app.cwd).empty();
@@ -1023,7 +1058,10 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
     fail(3014, "the current working directory is not an initialised inv workspace (run \"inv init\" first)", app.cwd);
   }
   Archive a = open_here(app);
-  const std::string raw = need_arg(args, 1, "<path>");
+  /* Bare "add"/"update"/"reg" with no positional registers the working tree of
+     the archive found upwards (spec: "inv add ." in the docs, but the common
+     case is a bare "inv add" right after init, which must not require a path). */
+  const std::string raw = args.size() > 1 && !starts_with(args[1], "-") ? args[1] : a.root();
   const std::string abs = fs::absolute(raw);
   if (!fs::is_dir(abs)) fail(3101, msg("store.no_dir"), abs);
 
@@ -1062,10 +1100,14 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
      src/, src/sub/ … each become a branch below branch_path (the spec's
      "/branches/<name>" namespace). Paths given with -branch keep the old
      single-branch semantics. */
-  /* 0.6.6: "add <path>" registers the folder itself, so mirroring the tree
+  /* 0.6.9: "add <path>" registers the folder itself, so mirroring the tree
      below it is the default for a bare "add"/"update"; when an explicit <path>
      is given the caller chose a single branch and keeps the old semantics. */
   const bool mirror_tree = !has_flag(args, "-branch") && !(args.size() > 1 && !starts_with(args[1], "-"));
+  /* 0.6.9: the archive root branch ("/") has no name of its own — its snapshot
+     is something only init produces. Registering the working tree again must not
+     sprout a "/<archive name>" branch beside it and leave "/" stuck at @0. */
+  if (branch_path == "/" && !mirror_tree) branch_path = "/" + a.name();
   const std::string type_text = opt_value(args, "-type", archive_type_name(a.type()));
   const ArchiveType type = archive_type_parse(type_text);
   /* Compression level (spec): 0 tar, 1-2 zip, 3 7z, 4 bz2, 5-6 xz, 7 freearc,
@@ -1133,7 +1175,32 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
   /* 0.6.4: commit the whole working tree and record <abs>, so a later diff
      against <abs> compares with exactly this commit instead of reporting every
      path as new. */
-  const std::string id = a.commit(branch_path, full_tree, commit_msg, abs);
+  /* 0.6.9: an unchanged tree gets no new snapshot — re-adding a folder that is
+     already stored said "The folder has been added." while appending an empty
+     snapshot to its branch every time. */
+  /* The working tree this branch already stores is the baseline; `entries` above
+     is exactly the scan compared against it, so an empty slice means nothing
+     changed under this folder. */
+  auto changed_total = !entries.empty();
+  if (!changed_total && a.head(branch_path)) {
+    /* Nothing differs against the archive-wide baseline, but this branch's own
+       snapshot may still miss files the folder has (e.g. a register that failed
+       to write). Never announce "added" while the branch is behind. */
+    const auto snap = a.head(branch_path);
+    std::map<std::string, const Entry*> have;
+    for (const auto& e : snap->entries) have[e.path] = &e;
+    for (const auto& e : full_tree) {
+      if (e.dir) continue;
+      if (e.path.size() <= abs.size() + 1) continue;
+      Entry rebased = e;
+      rebased.path = e.path.substr(abs.size() + 1);
+      auto it = have.find(rebased.path);
+      if (it == have.end() || it->second->sha != rebased.sha) { changed_total = true; break; }
+    }
+  }
+  const std::string id = (a.head(branch_path) && entries.empty())
+                             ? a.head(branch_path)->id
+                             : a.commit(branch_path, full_tree, commit_msg, abs);
   /* 0.6.4: mirror_tree makes one branch per directory of the working tree, so
      every branch can store paths relative to its own directory. Commit the
      whole tree on each of them: that is what "list" shows (each sub-branch
@@ -1159,7 +1226,7 @@ int cmd_reg(App& app, const std::vector<std::string>& args) {
      at 100% with a single frame. */
   app.ui.progress("reg.copy", 1, 1, 0, 0);
   app.ui.clear_status();
-  app.ui.line("The folder has been added.");
+  app.ui.line(changed_total ? "The folder has been added." : "The folder is already in the archive.");
 
   /* Persist the registry record <cwd>/.inv/<branch id>.inv. */
   const auto info = a.find(branch_path);
@@ -1309,6 +1376,14 @@ int cmd_list(App& app, const std::vector<std::string>& args) {
   }
   if (!branch_path.empty() && branch_path != "/") {
     fail(3013, msg("store.no_branch"), branch_path);
+  }
+  /* The archive root branch is stored as "/"; once init commits it, plain
+     "inv list" in the archive root shows that branch's files instead of only
+     the branch table (which stays reachable with -tree or a path argument). */
+  const auto root_head = a.head("/");
+  if (root_head && !root_head->entries.empty()) {
+    print_file_tree(app, a, "/", max_depth, has_flag(args, "-line"));
+    return 0;
   }
   /* Spec default: the tree form with staged banner; -line selects the row form. */
   print_branch_tree(app, a, tree || !has_flag(args, "-line"), releases, max_depth,
@@ -1509,9 +1584,26 @@ int cmd_rb(App& app, const std::vector<std::string>& args) {
   const i64 started = now_ms();
   Archive a = open_here(app);
   const std::string branch_path = need_arg(args, 1, "<path>");
-  const std::string seq_text = need_arg(args, 2, "<branch>");
-  const i64 seq = std::atoll(seq_text.c_str());
+  /* Spec 230: "inv rb <path> <snapshot>" rolls back to a snapshot. A bare
+     sequence ("inv rb /repo @2") names the snapshot of the branch itself; a
+     slash in the third argument means it is another branch's name (the older
+     two-branch form), where a sequence is not meaningful. */
+  const std::string seq_text = need_arg(args, 2, "<snapshot>");
+  bool seq_is_number = !seq_text.empty();
+  for (std::size_t i = 0; i < seq_text.size(); ++i) {
+    const char c = seq_text[i];
+    if ((i == 0 && c == '@') || (c >= '0' && c <= '9')) continue;
+    seq_is_number = false;
+    break;
+  }
+  const std::string snap_branch = (seq_is_number || seq_text.find('/') == std::string::npos)
+                                      ? branch_path : seq_text;
   if (!a.branch_exists(branch_path)) fail(3013, msg("store.no_branch"), branch_path);
+  if (snap_branch != branch_path && !a.branch_exists(snap_branch))
+    fail(3013, msg("store.no_branch"), snap_branch);
+  const char* seq_digits = seq_text.c_str();
+  while (*seq_digits == '@') ++seq_digits;
+  const i64 seq = std::atoll(seq_digits);
   if (!app.yes) {
     app.ui.line("Do you want to roll back to this branch?");
     app.ui.line("This operation is irreversible! Please ensure that your files have been backed up.");
@@ -1530,9 +1622,9 @@ int cmd_rb(App& app, const std::vector<std::string>& args) {
   const std::string type_name = archive_type_name(atype);
   app.ui.line("Found archive's type is " + type_name + ".");
 
-  auto snap = a.snapshot_at(branch_path, seq);
+  auto snap = a.snapshot_at(snap_branch, seq);
   if (!snap) fail(3015, msg("store.no_snapshot"),
-                  branch_path + "@" + std::to_string(seq));
+                  snap_branch + "@" + std::to_string(seq));
   std::size_t n_files = 0, n_folders = 0;
   u64 total_bytes = 0;
   for (const auto& e : snap->entries) {
@@ -1958,7 +2050,10 @@ int cmd_compact(App& app, const std::vector<std::string>& args) {
   const std::string scratch = fs::join(fs::temp_dir(), "inv_compact_" + random_hex(6));
   const i64 t_expand0 = now_ms();
   app.ui.status("compact.expand", "Expanding archive");
-  a.materialize(branch_path, head ? head->seq : 0, scratch, &app.ui);
+  /* An archive with no snapshot yet (fresh init or a branch never added) has
+     nothing to unpack: compact rewrites the objects it holds instead of
+     aborting on a missing /@0 row. */
+  if (head) a.materialize(branch_path, head->seq, scratch, &app.ui);
   const i64 t_expand1 = now_ms();
   app.ui.clear_status();
   const double expand_rate =
@@ -2273,6 +2368,12 @@ int dispatch(App& app, const std::vector<std::string>& args) {
     return 0;
   }
   const std::string name = rest[1];
+  /* `inv --help` / `inv -h`: the front end owns the option spellings, so the
+   kernel accepts them as an alias of the bare invocation. */
+  if (name == "--help" || name == "-h" || name == "-?") {
+    print_help(app, std::string());
+    return 0;
+  }
   /* Handlers take args[0] as the command name and args[1..] as positionals. */
   std::vector<std::string> sub(rest.begin() + 1, rest.end());
   for (const auto& entry : kCommands) {

@@ -220,6 +220,11 @@ fn parse_args() -> Result<Args, String> {
             rest.push(arg);
             continue;
         }
+        /* Shell-level aliases: --help / -h open the kernel's help command. */
+        if arg == "--help" || arg == "-h" {
+            rest.push("help".to_string());
+            continue;
+        }
         match arg.as_str() {
             "--" => {
                 passthrough = true;

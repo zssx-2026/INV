@@ -696,10 +696,10 @@
    "name": "login",
    "args": "[url]",
    "summary": {
-    "en": "Store a GitHub token for this machine",
-    "zh-cn": "在本机保存 GitHub 令牌",
-    "tr-cn": "在本機保存 GitHub 令牌",
-    "am-en": "Store a GitHub token for this machine"
+    "en": "Sign in with Infinity OAuth (opens the browser)",
+    "zh-cn": "使用 Infinity OAuth 登录（打开浏览器）",
+    "tr-cn": "使用 Infinity OAuth 登录（打开浏览器）",
+    "am-en": "Sign in with Infinity OAuth (opens the browser)"
    },
    "options": [
     {
@@ -716,10 +716,30 @@
      "flag": "-name",
      "arg": "<user>",
      "summary": {
-      "en": "Account name to store the token under",
-      "zh-cn": "保存令牌所用的账号名",
-      "tr-cn": "保存令牌所用的帳號名",
-      "am-en": "Account name to store the token under"
+      "en": "Client name shown on the Infinity login page",
+      "zh-cn": "Infinity 登录页显示的客户端名称",
+      "tr-cn": "Infinity 登录页显示的客户端名称",
+      "am-en": "Client name shown on the Infinity login page"
+     }
+    },
+    {
+     "flag": "-infinity",
+     "arg": "<url>",
+     "summary": {
+      "en": "Infinity site base URL (default: production)",
+      "zh-cn": "Infinity 站点地址（默认生产环境）",
+      "tr-cn": "Infinity 站点地址（默认生产环境）",
+      "am-en": "Infinity site base URL (default: production)"
+     }
+    },
+    {
+     "flag": "-page",
+     "arg": "<oauth|ologin>",
+     "summary": {
+      "en": "Infinity sign-in page (default oauth)",
+      "zh-cn": "Infinity 登录页（默认 oauth）",
+      "tr-cn": "Infinity 登录页（默认 oauth）",
+      "am-en": "Infinity sign-in page (default oauth)"
      }
     }
    ]
@@ -832,10 +852,10 @@
      "flag": "-out",
      "arg": "<path>",
      "summary": {
-      "en": "Output file path (alias -path)",
-      "zh-cn": "输出文件路径（别名 -path）",
-      "tr-cn": "輸出文件路徑（別名 -path）",
-      "am-en": "Output file path (alias -path)"
+      "en": "Output file path (aliases -o, -path)",
+      "zh-cn": "输出文件路径（别名 -o、-path）",
+      "tr-cn": "輸出文件路徑（別名 -o、-path）",
+      "am-en": "Output file path (aliases -o, -path)"
      }
     },
     {
@@ -1122,6 +1142,46 @@
       "zh-cn": "静默安装到当前目录",
       "tr-cn": "靜默安裝到當前目錄",
       "am-en": "Run the installer silently into the current directory"
+     }
+    },
+    {
+     "flag": "-gh",
+     "arg": "",
+     "summary": {
+      "en": "Github source only",
+      "zh-cn": "只使用 Github 源",
+      "tr-cn": "只使用 Github 源",
+      "am-en": "Github source only"
+     }
+    },
+    {
+     "flag": "-gitee",
+     "arg": "",
+     "summary": {
+      "en": "Gitee source only",
+      "zh-cn": "只使用 Gitee 源",
+      "tr-cn": "只使用 Gitee 源",
+      "am-en": "Gitee source only"
+     }
+    },
+    {
+     "flag": "-cn",
+     "arg": "",
+     "summary": {
+      "en": "Prefer Gitee (mainland China)",
+      "zh-cn": "优先使用 Gitee（中国大陆）",
+      "tr-cn": "優先使用 Gitee（中國大陸）",
+      "am-en": "Prefer Gitee (mainland China)"
+     }
+    },
+    {
+     "flag": "-intl",
+     "arg": "",
+     "summary": {
+      "en": "Prefer Github (outside mainland China)",
+      "zh-cn": "优先使用 Github（中国大陆以外）",
+      "tr-cn": "優先使用 Github（中國大陸以外）",
+      "am-en": "Prefer Github (outside mainland China)"
      }
     }
    ]

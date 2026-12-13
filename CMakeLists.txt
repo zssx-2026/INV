@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(vanadium VERSION 0.6.6 LANGUAGES C CXX)
+project(vanadium VERSION 0.6.9 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,7 @@ set(VD_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/download.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/github.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/auth.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/ologin.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/host.cpp")
 
 add_library(vd_core STATIC ${VD_CORE_SOURCES} $<TARGET_OBJECTS:vd_asm>)

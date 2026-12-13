@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "vanadium/core.h"
@@ -629,6 +630,38 @@ std::string Archive::rel_under(const std::string& base, const std::string& dir) 
   if (d[b.size()] != '\\' && d[b.size()] != '/') return std::string();
   return d.substr(b.size() + 1);
 }
+/* Every path under `root`, relative to it (folders carry no content of their
+   own: they are listed so a baseline can place files, never compared). */
+namespace {
+void scan_disk_entries(const std::string& root, const std::string& rel0,
+                       std::vector<Entry>& out) {
+  const std::string dir = rel0.empty() ? root : root + "/" + rel0;
+  for (const auto& name : fs::list_dir(dir)) {
+    if (name == ".git" || name == ".inv" || name == kMetaFile || name == kLegacyMetaFile ||
+        name == kObjectsDir || name == kBranchesDir)
+      continue;
+    if (rel0.empty() && !name.empty() && name[0] == '.') continue;
+    const std::string rel = rel0.empty() ? name : rel0 + "/" + name;
+    const std::string full = fs::join(dir, name);
+    if (fs::is_dir(full)) {
+      Entry e;
+      e.path = rel;
+      e.dir = true;
+      out.push_back(e);
+      scan_disk_entries(root, rel, out);
+    } else if (fs::is_file(full)) {
+      Entry e;
+      e.path = rel;
+      e.size = static_cast<u64>(fs::size(full));
+      const std::string data = fs::read_file(full);
+      e.sha = Sha256::hex(data.data(), data.size());
+      e.crc = crc64(data.data(), data.size());
+      out.push_back(e);
+    }
+  }
+}
+}  // namespace
+
 std::vector<Entry> Archive::committed_tree(const std::string& base,
                                            const std::string& base_branch,
                                            bool* exact) const {
@@ -671,35 +704,48 @@ std::vector<Entry> Archive::committed_tree(const std::string& base,
     }
   }
   if (slices.empty()) return out;
-  /* Only directory entries pin a slice: each one is stored relative to the
-     branch that captured it. Top-level directories of the base commit have to
-     be known before any file is placed, otherwise a file would land directly
-     under the base and its parent folder would look brand new. */
+  /* 0.6.9: the baseline is what the folder holds right now, filtered to the paths
+     the archive already stores. Comparing recorded folder entries never worked:
+     a folder's mtime moves with its children, so every nested folder used to show
+     up as "added". Files still have to be placed under the deepest folder the
+     slice knows, or they would flatten onto the wrong branch. */
+  std::vector<Entry> disk;
+  scan_disk_entries(base, std::string(), disk);
   std::map<std::string, int> dir_depth;  /* rel path -> depth of owning slice */
+  std::set<std::string> known_dirs;
   dir_depth[std::string()] = -1;         /* the base itself always owns */
-  for (const auto& sl : slices) {
-    if (!sl.first.empty()) continue;
-    for (const auto& e : sl.second) {
+  known_dirs.insert(std::string());
+  {
+    std::map<std::string, const Entry*> file_at;
+    for (const auto& sl : slices)
+      for (const auto& e : sl.second)
+        if (!e.dir) file_at[sl.first.empty() ? e.path : sl.first + "/" + e.path] = &e;
+    for (const auto& e : disk) {
       if (e.dir) {
-        auto it = dir_depth.find(e.path);
-        if (it == dir_depth.end()) dir_depth[e.path] = -1;
+        known_dirs.insert(e.path);
+        dir_depth[e.path] = -1;
+        continue;
+      }
+      auto it = file_at.find(e.path);
+      if (it == file_at.end()) continue;
+      for (std::size_t cut = e.path.find_last_of('/'); cut != std::string::npos;) {
+        const std::string prefix = e.path.substr(0, cut);
+        if (!dir_depth.count(prefix)) dir_depth[prefix] = static_cast<int>(
+            std::count(prefix.begin(), prefix.end(), '/'));
+        known_dirs.insert(prefix);
+        if (cut == 0) break;
+        cut = cut == 0 ? std::string::npos : e.path.find_last_of('/', cut - 1);
       }
     }
   }
-
   std::map<std::string, std::vector<std::pair<std::string, Entry>>> files;
   auto place = [&](const std::string& sl_dir, const std::string& rel, const Entry& e) {
     std::string best;
-    int best_depth = -1;
-    for (const auto& p : dir_depth) {
-      if (p.first.empty() || (rel.size() > p.first.size() &&
-                              rel.compare(0, p.first.size(), p.first) == 0 &&
-                              rel[p.first.size()] == '/')) {
-        if (p.second >= best_depth) {
-          best = p.first;
-          best_depth = p.second;
-        }
-      }
+    for (std::size_t cut = rel.find_last_of('/'); cut != std::string::npos;) {
+      const std::string prefix = rel.substr(0, cut);
+      if (known_dirs.count(prefix)) { best = prefix; break; }
+      if (cut == 0) break;
+      cut = rel.find_last_of('/', cut - 1);
     }
     (void)sl_dir;
     Entry sub = e;
@@ -713,10 +759,8 @@ std::vector<Entry> Archive::committed_tree(const std::string& base,
       place(sl.first, e.path, e);
     }
   }
-  /* Slices captured by a branch below the base: its leaf may be a directory the
-     base commit already lists, so it is only added when the base has no entry
-     for it. Files are placed under the deepest known directory, which is the
-     sub folder itself. */
+  /* Files captured by a branch below the base are re-based onto the archive root
+     and placed under the deepest folder that slice knows. */
   for (const auto& sl : slices) {
     if (sl.first.empty()) continue;
     const int d = static_cast<int>(std::count(sl.first.begin(), sl.first.end(), '/'));
@@ -725,12 +769,14 @@ std::vector<Entry> Archive::committed_tree(const std::string& base,
     if (!leaf.empty()) {
       auto it = dir_depth.find(leaf);
       if (it == dir_depth.end()) dir_depth[leaf] = d;
+      known_dirs.insert(leaf);
     }
     for (const auto& e : sl.second) {
       const std::string rel = sl.first + "/" + e.path;
       if (e.dir) {
         auto it = dir_depth.find(rel);
         if (it == dir_depth.end()) dir_depth[rel] = d;
+        known_dirs.insert(rel);
         continue;
       }
       place(sl.first, rel, e);
@@ -749,38 +795,19 @@ std::vector<Entry> Archive::committed_tree(const std::string& base,
                                }),
                    f.second.end());
   }
+  /* Folders are part of the listing, recorded by the slice that owns them: a
+     folder belongs to the anchor that is its own parent, so the next scan finds
+     it and stops reporting "A src" over and over. */
+  std::set<std::string> placed_dir;
+  for (const auto& e : disk) {
+    if (!e.dir || !known_dirs.count(e.path)) continue;
+    if (!placed_dir.insert(e.path).second) continue;
+    out.push_back(e);
+  }
   for (const auto& f : files) {
     for (const auto& kv : f.second) {
       Entry e = kv.second;
-      /* Directory entries are recorded by the branch that captured the slice;
-       every deeper directory under this anchor has to be re-inserted too, or a
-       nested folder would look brand new on the next diff. */
-    if (e.dir) {
-      std::vector<std::string> segs;
-      std::size_t p = 0;
-      while (p <= kv.first.size()) {
-        const std::size_t sl = kv.first.find('/', p);
-        const std::string seg = kv.first.substr(p, sl == std::string::npos ? std::string::npos : sl - p);
-        if (!seg.empty()) {
-          segs.push_back(seg);
-          const std::string rel = f.first.empty() ? segs.back() : f.first + "/" + segs.back();
-          (void)rel;
-        }
-        if (sl == std::string::npos) break;
-        p = sl + 1;
-      }
-      std::string acc = f.first;
-      for (std::size_t k = 0; k + 1 < segs.size(); ++k) {
-        acc = acc.empty() ? segs[k] : acc + "/" + segs[k];
-      }
-      if (!acc.empty()) {
-        Entry dd = e;
-        dd.path = acc;
-        dd.dir = true;
-        out.push_back(dd);
-      }
-    }
-    e.path = f.first.empty() ? kv.first : f.first + "/" + kv.first;
+      e.path = f.first.empty() ? kv.first : f.first + "/" + kv.first;
       out.push_back(e);
     }
   }
@@ -1020,6 +1047,7 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
       for (const auto& e : snap->entries) prev[e.path] = &e;
       std::vector<Entry> changed;
       changed.reserve(out.size());
+
       for (const auto& e : out) {
         auto it = prev.find(e.path);
         if (it == prev.end()) {
@@ -1028,6 +1056,9 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
           continue;
         }
         const Entry& old = *it->second;
+        /* A folder is a container, not content: its mtime moves whenever a file
+           below it is touched or added, so it must not count as a change. */
+        if (e.dir) continue;
         if (e.dir != old.dir || e.size != old.size || e.sha != old.sha) changed.push_back(e);
       }
       /* A snapshot that was just committed from a sub-directory lists that

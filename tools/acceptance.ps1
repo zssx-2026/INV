@@ -52,8 +52,8 @@ if (-not $PSBoundParameters.ContainsKey('SetupPath')) { $SetupPath = '' }
 if (-not $PSBoundParameters.ContainsKey('Version')) { $Version = '' }
 if (-not $PSBoundParameters.ContainsKey('LogDir')) { $LogDir = '' }
 if (-not $env:ProgramFiles) { $env:ProgramFiles = 'C:\Program Files' }
-$script:InstallDir = Join-Path $env:ProgramFiles 'Infinity\inv'
-$script:InvExe = Join-Path $script:InstallDir 'vanade.exe'
+$script:InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\Infinity\inv'
+$script:InvExe = Join-Path $script:InstallDir 'inv.exe'
 $script:UninstallExe = Join-Path $script:InstallDir 'uninstall.exe'
 $script:UninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\inv'
 $script:AppPathKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\vanade.exe'
@@ -415,6 +415,18 @@ $OrigLang = ''
 if (-not $step1ok) {
   Add-Result 2 'silent install' 'SKIP' 'installer unavailable'
 } else {
+  # a machine that already carries an install is updated through its uninstaller
+  # first: a silent setup run is a no-op there by design (it never rewrites a
+  # working install), so the fresh-install path is the one under test
+  $priorUninstall = Join-Path $script:InstallDir 'uninstall.exe'
+  if (Test-Path -LiteralPath $priorUninstall) {
+    $rcPre = Invoke-SetupExe -Exe $priorUninstall -Arguments '/S' -Timeout 300
+    Write-Log ('pre-clean uninstall :: exit=' + $rcPre + ' dirGone=' + (-not (Test-Path -LiteralPath $script:InstallDir)))
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Test-Path -LiteralPath $script:InstallDir) -and (Get-Date) -lt $deadline) {
+      Start-Sleep -Milliseconds 500
+    }
+  }
   $sw = [System.Diagnostics.Stopwatch]::StartNew()
   $rc = Invoke-SetupExe -Exe $SetupPath -Arguments '/S' -Timeout 300
   $sw.Stop()
@@ -596,7 +608,9 @@ if ($true) {
   Set-Content -LiteralPath (Join-Path $repo 'sub\beta.txt') -Value 'beta content' -Encoding UTF8
   # NOTE: "push" uploads an .ivpack to a GitHub release (network + token) and is NOT a
   # local snapshot, so this step stays offline: init -> reg (commit) -> reg subdir -> list.
-  $i = Invoke-Inv -Arguments ('-lang zh-cn init "' + $repo + '"')
+  # init always initializes the current working directory (it takes no path
+  # positional); run it inside the temp repo so the archive lands there.
+  $i = Invoke-Inv -Arguments '-lang zh-cn init' -WorkingDirectory $repo
   Show-CliOutput 'inv init' $i
   $g = Invoke-Inv -Arguments ('-lang zh-cn reg "' + $repo + '"') -WorkingDirectory $repo
   Show-CliOutput 'inv reg <repo>' $g
