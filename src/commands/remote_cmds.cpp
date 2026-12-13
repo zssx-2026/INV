@@ -247,8 +247,8 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
   if (base.empty()) base = kInfinityDefaultBase;
   while (!base.empty() && base.back() == '/') base.pop_back();
 
-  const std::string page = base + "/login/";
-  app.ui.line("Sign in to Infinity.Inc in the browser, then use \"Export account.json\".");
+  const std::string page = base + "/myself/";
+  app.ui.line("Sign in to Infinity.Inc and use \"Export account.json\" on the Account page.");
   app.ui.line("If it does not open automatically, open: " + page);
 #ifdef _WIN32
   if (reinterpret_cast<intptr_t>(
