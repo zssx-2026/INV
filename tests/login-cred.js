@@ -43,8 +43,15 @@ stub = http.createServer((req, res) => {
 stub.listen(0, '127.0.0.1', async () => {
   const port = stub.address().port;
   const base = 'http://127.0.0.1:' + port + '/infinity';
+
+  const bad = await run(['login', '-infinity', base, '-page', 'nope']);
+  if (bad.code !== 2 || !/Unknown sign-in page/.test(bad.out))
+    return finish(1, 'FAIL: unknown -page (exit ' + bad.code + '). Output:\n' + bad.out);
+
   let seeked = false;
-  const login = run(['login', '-infinity', base], (out) => {
+  let sawOloginUrl = false;
+  const login = run(['login', '-infinity', base, '-page', 'ologin'], (out) => {
+    if (/\/login\/\?redirecturl=/.test(out)) sawOloginUrl = true;
     if (seeked) return;
     const m = out.match(/127\.0\.0\.1%3A(\d+)%2Fcallback/);
     if (!m) return;
@@ -54,6 +61,7 @@ stub.listen(0, '127.0.0.1', async () => {
     cb.end();
   });
   const res = await login;
+  if (!sawOloginUrl) return finish(1, 'FAIL: -page ologin did not build /login/?url. Output:\n' + res.out);
   if (!/Infinity sign-in approved/.test(res.out)) return finish(1, 'FAIL: login did not approve. Output:\n' + res.out);
 
   const st1 = await run(['login', '-infinity', base, '-status']);

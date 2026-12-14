@@ -321,7 +321,18 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     return 1;
   }
   const std::string redirect = "http://127.0.0.1:" + std::to_string(port) + "/callback";
-  std::string url = base + "/login/oauth/?redirecturl=" + login_url_encode(redirect) +
+  const std::string page = opt_value(args, "-page", std::string("oauth"));
+  std::string page_path;
+  if (page.empty() || page == "oauth") {
+    page_path = "/login/oauth/";
+  } else if (page == "ologin" || page == "login") {
+    page_path = "/login/";
+  } else {
+    remote::ologin_close();
+    app.ui.warn("Unknown sign-in page '" + page + "'; use oauth or ologin.");
+    return 2;
+  }
+  std::string url = base + page_path + "?redirecturl=" + login_url_encode(redirect) +
                     "&from=" + login_url_encode("inv") +
                     "&auther=" + login_url_encode(auther) + "&timeout=600";
   if (!ologin_token.empty()) url += "&token=" + login_url_encode(ologin_token);

@@ -751,6 +751,16 @@
       "tr-cn": "退出登录并清除已存凭据",
       "am-en": "Sign out and forget the stored credential"
      }
+    },
+    {
+     "flag": "-page",
+     "arg": "<oauth|ologin>",
+     "summary": {
+      "en": "Infinity sign-in page (default oauth)",
+      "zh-cn": "Infinity 登录页（默认 oauth）",
+      "tr-cn": "Infinity 登录页（默认 oauth）",
+      "am-en": "Infinity sign-in page (default oauth)"
+     }
     }
    ]
   },
