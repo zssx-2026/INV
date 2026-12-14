@@ -259,10 +259,11 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     }
     if (remote::load_token(host).empty()) {
       app.ui.line("Not signed in to " + host + ".");
-    } else {
-      const std::string who = remote::load_user(host);
-      app.ui.line("Signed in to " + host + " as " + (who.empty() ? std::string("(unknown)") : who) + ".");
+      /* Exit 1 so scripts can branch on the sign-in state. */
+      return 1;
     }
+    const std::string who = remote::load_user(host);
+    app.ui.line("Signed in to " + host + " as " + (who.empty() ? std::string("(unknown)") : who) + ".");
     return 0;
   }
 
@@ -359,7 +360,15 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     return 1;
   }
 
-  remote::save_token(host_of_url(base), user, ologin_token.empty() ? std::string("infinity") : ologin_token);
+  /* The serverless page confirms with status=approved; the callback carries the
+     client name as "approved:<auther>", so use that as the account label. */
+  std::string identity = user;
+  if (starts_with(identity, "approved:")) {
+    identity = identity.substr(9);
+  } else if (identity.empty() || identity == "approved") {
+    identity = ns.empty() ? std::string("Infinity account") : ns;
+  }
+  remote::save_token(host_of_url(base), identity, ologin_token.empty() ? std::string("infinity") : ologin_token);
   if (starts_with(user, "approved")) {
     app.ui.line("Infinity sign-in approved; credential saved for " + host_of_url(base) + ".");
   } else {

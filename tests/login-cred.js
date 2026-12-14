@@ -1,0 +1,74 @@
+#!/usr/bin/env node
+// Tests `inv login -status` / `-logout` after an approval, including exit codes.
+//
+// Runs a real approval against a stub site (same shape as login-e2e), then
+// checks the credential through the CLI: signed-in (exit 0), signed-out
+// (exit 0), and not-signed-in (exit 1). No network, no build required.
+//
+//   node tests/login-cred.js
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const INV = path.join(ROOT, 'dist', 'inv.exe');
+if (!fs.existsSync(INV)) { console.error('FAIL: ' + INV + ' missing (build first)'); process.exit(2); }
+
+const appdata = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-login-cred-'));
+let stub;
+let failed = false;
+const finish = (code, msg) => {
+  try { stub && stub.close(); } catch (e) {}
+  try { fs.rmSync(appdata, { recursive: true, force: true }); } catch (e) {}
+  console.log(msg);
+  process.exit(code);
+};
+const run = (args, onOut) => new Promise((resolve) => {
+  const c = spawn(INV, args, { env: Object.assign({}, process.env, { APPDATA: appdata }), windowsHide: true });
+  let out = '';
+  c.stdout.on('data', (d) => { out += d.toString(); onOut && onOut(out); });
+  c.stderr.on('data', (d) => { out += d.toString(); onOut && onOut(out); });
+  c.on('exit', (code) => resolve({ code, out }));
+});
+
+stub = http.createServer((req, res) => {
+  if (req.url.startsWith('/api/auth/token')) { res.writeHead(405); res.end('no'); return; }
+  if (req.url.startsWith('/login/')) { res.writeHead(200, { 'content-type': 'text/html' }); res.end('stub'); return; }
+  res.writeHead(404); res.end('nope');
+});
+
+stub.listen(0, '127.0.0.1', async () => {
+  const port = stub.address().port;
+  const base = 'http://127.0.0.1:' + port + '/infinity';
+  let seeked = false;
+  const login = run(['login', '-infinity', base], (out) => {
+    if (seeked) return;
+    const m = out.match(/127\.0\.0\.1%3A(\d+)%2Fcallback/);
+    if (!m) return;
+    seeked = true;
+    const cb = http.request({ host: '127.0.0.1', port: m[1], path: '/callback?token=ioat-test&auther=INV%20Designer&status=approved', method: 'GET' }, (r) => r.resume());
+    cb.on('error', (e) => finish(1, 'FAIL: callback error: ' + e.message));
+    cb.end();
+  });
+  const res = await login;
+  if (!/Infinity sign-in approved/.test(res.out)) return finish(1, 'FAIL: login did not approve. Output:\n' + res.out);
+
+  const st1 = await run(['login', '-infinity', base, '-status']);
+  if (st1.code !== 0 || !/Signed in to 127\.0\.0\.1:\d+ as INV Designer/.test(st1.out))
+    return finish(1, 'FAIL: -status after login (exit ' + st1.code + '). Output:\n' + st1.out);
+
+  const lo = await run(['login', '-infinity', base, '-logout']);
+  if (lo.code !== 0 || !/Signed out of/.test(lo.out))
+    return finish(1, 'FAIL: -logout (exit ' + lo.code + '). Output:\n' + lo.out);
+
+  const st2 = await run(['login', '-infinity', base, '-status']);
+  if (st2.code !== 1 || !/Not signed in to/.test(st2.out))
+    return finish(1, 'FAIL: -status after logout (exit ' + st2.code + '). Output:\n' + st2.out);
+
+  finish(0, 'PASS: -status exit 0/1 and -logout clear the credential');
+});
+
+setTimeout(() => finish(1, 'FAIL: timed out'), 20000);
