@@ -2376,6 +2376,15 @@ int dispatch(App& app, const std::vector<std::string>& args) {
   }
   /* Handlers take args[0] as the command name and args[1..] as positionals. */
   std::vector<std::string> sub(rest.begin() + 1, rest.end());
+  /* Every command accepts -help/-h/--help and prints its own usage instead of
+     running: only a few handlers checked it before, so `inv login -help`
+     started a sign-in and `inv clone -help` cloned. */
+  for (std::size_t i = 1; i < sub.size(); ++i) {
+    if (sub[i] == "-help" || sub[i] == "--help" || sub[i] == "-h" || sub[i] == "-?") {
+      print_help(app, name);
+      return 0;
+    }
+  }
   for (const auto& entry : kCommands) {
     if (name == entry.name) return entry.fn(app, sub);
   }

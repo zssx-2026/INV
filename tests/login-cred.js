@@ -48,6 +48,10 @@ stub.listen(0, '127.0.0.1', async () => {
   if (bad.code !== 2 || !/Unknown sign-in page/.test(bad.out))
     return finish(1, 'FAIL: unknown -page (exit ' + bad.code + '). Output:\n' + bad.out);
 
+  const help = await run(['login', '-help']);
+  if (help.code !== 0 || !/-page/.test(help.out) || /Sign in to Infinity/.test(help.out))
+    return finish(1, 'FAIL: login -help (exit ' + help.code + '). Output:\n' + help.out);
+
   let seeked = false;
   let sawOloginUrl = false;
   const login = run(['login', '-infinity', base, '-page', 'ologin'], (out) => {
