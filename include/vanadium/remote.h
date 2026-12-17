@@ -126,6 +126,13 @@ std::string load_user(const std::string& host);
 void save_token(const std::string& host, const std::string& user, const std::string& token);
 bool forget_token(const std::string& host);
 
+/* Every host with a stored credential, sorted by host, for `inv remote`. */
+struct Credential {
+  std::string host;
+  std::string user;
+};
+std::vector<Credential> list_hosts();
+
 /* Infinity Ologin browser login. ologin_listen() opens a loopback listener on an
    ephemeral port and reports it; ologin_serve_once() blocks for the redirect back
    from the Infinity login page (?infinity_user=..&infinity_ns=..) and returns the

@@ -550,6 +550,12 @@ int cmd_remote(App& app, const std::vector<std::string>&) {
     app.ui.line(kv.first.substr(4) + "  " + kv.second);
   }
   if (!any) app.ui.line(msg("remote.none"));
+  /* Show the credential store so `inv remote` also answers "who am I here". */
+  const std::vector<remote::Credential> creds = remote::list_hosts();
+  for (const auto& c : creds) {
+    app.ui.line("sign-in  " + c.host + "  as " + (c.user.empty() ? std::string("(unknown)") : c.user));
+  }
+  if (creds.empty()) app.ui.line("sign-in  not signed in (run: inv login)");
   return 0;
 }
 

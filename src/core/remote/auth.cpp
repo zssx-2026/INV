@@ -68,11 +68,28 @@ bool forget_token(const std::string& host) {
   Json store = load_store();
   if (!store.contains("hosts") || !store["hosts"].is_object()) return false;
   if (!store["hosts"].contains(host)) return false;
-  store["hosts"].set(host, Json());
+  store["hosts"].erase(host);
   std::string path = credentials_path();
   fs::mkdirs(fs::parent(path));
   fs::write_file_atomic(path, store.dump(2));
   return true;
+}
+
+std::vector<Credential> list_hosts() {
+  std::vector<Credential> out;
+  Json store = load_store();
+  if (!store.contains("hosts") || !store["hosts"].is_object()) return out;
+  const Json& hosts = store["hosts"];
+  for (const std::string& host : hosts.keys()) {
+    const Json& entry = hosts[host];
+    if (!entry.is_object() || !entry.contains("token")) continue;
+    if (entry["token"].as_string_or("").empty()) continue;
+    Credential c;
+    c.host = host;
+    c.user = entry.contains("user") ? entry["user"].as_string_or("") : std::string();
+    out.push_back(c);
+  }
+  return out;
 }
 
 }  // namespace vd::remote

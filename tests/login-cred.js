@@ -72,6 +72,10 @@ stub.listen(0, '127.0.0.1', async () => {
   if (st1.code !== 0 || !/Signed in to 127\.0\.0\.1:\d+ as INV Designer/.test(st1.out))
     return finish(1, 'FAIL: -status after login (exit ' + st1.code + '). Output:\n' + st1.out);
 
+  const rem = await run(['remote']);
+  if (!/sign-in\s+127\.0\.0\.1:\d+\s+as INV Designer/.test(rem.out))
+    return finish(1, 'FAIL: inv remote did not list the sign-in. Output:\n' + rem.out);
+
   const lo = await run(['login', '-infinity', base, '-logout']);
   if (lo.code !== 0 || !/Signed out of/.test(lo.out))
     return finish(1, 'FAIL: -logout (exit ' + lo.code + '). Output:\n' + lo.out);
@@ -79,6 +83,10 @@ stub.listen(0, '127.0.0.1', async () => {
   const st2 = await run(['login', '-infinity', base, '-status']);
   if (st2.code !== 1 || !/Not signed in to/.test(st2.out))
     return finish(1, 'FAIL: -status after logout (exit ' + st2.code + '). Output:\n' + st2.out);
+
+  const rem2 = await run(['remote']);
+  if (!/sign-in\s+not signed in/.test(rem2.out))
+    return finish(1, 'FAIL: inv remote still lists a credential after logout. Output:\n' + rem2.out);
 
   finish(0, 'PASS: -status exit 0/1 and -logout clear the credential');
 });
