@@ -80,6 +80,10 @@ stub.listen(0, '127.0.0.1', async () => {
   if (!/sign-in\s+127\.0\.0\.1:\d+ as INV Designer/.test(doc.out))
     return finish(1, 'FAIL: inv doctor did not list the sign-in. Output:\n' + doc.out);
 
+  const again = await run(['login', '-infinity', base]);
+  if (again.code !== 0 || !/Already signed in/.test(again.out) || /redirecturl/.test(again.out))
+    return finish(1, 'FAIL: re-running login was not a no-op (exit ' + again.code + '). Output:\n' + again.out);
+
   const lo = await run(['login', '-infinity', base, '-logout']);
   if (lo.code !== 0 || !/Signed out of/.test(lo.out))
     return finish(1, 'FAIL: -logout (exit ' + lo.code + '). Output:\n' + lo.out);

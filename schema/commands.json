@@ -761,6 +761,16 @@
       "tr-cn": "Infinity 登录页（默认 oauth）",
       "am-en": "Infinity sign-in page (default oauth)"
      }
+    },
+    {
+     "flag": "-force",
+     "arg": "",
+     "summary": {
+      "en": "Re-authorize even when already signed in",
+      "zh-cn": "已登录时也重新授权",
+      "tr-cn": "已登錄時也重新授權",
+      "am-en": "Re-authorize even when already signed in"
+     }
     }
    ]
   },

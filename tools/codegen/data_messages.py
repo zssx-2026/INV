@@ -220,6 +220,8 @@ MSG = [
     ("log.empty", "log.empty", "log.empty"),
     ("login.approved", "Infinity sign-in approved; credential saved for %1",
      "Infinity 登录已通过，凭据已保存到 %1"),
+    ("login.already", "Already signed in to %1 as %2 (use inv login -force to re-authorize)",
+     "已登录 %1，账号 %2（如需重新授权请用 inv login -force）"),
     ("login.browser_start", "Sign in to Infinity.Inc with your account in the browser.",
      "请在浏览器里用你的 Infinity.Inc 账户登录。"),
     ("login.no_browser", "Could not open the browser automatically; open the URL above by hand.",

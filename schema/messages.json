@@ -1628,6 +1628,12 @@
    "zh-cn": "头指针",
    "tr-cn": "頭指針",
    "am-en": "Heads"
+  },
+  "login.already": {
+   "en": "Already signed in to %1 as %2 (use inv login -force to re-authorize)",
+   "zh-cn": "已登录 %1，账号 %2（如需重新授权请用 inv login -force）",
+   "tr-cn": "已登錄 %1，帳號 %2（如需重新授權請用 inv login -force）",
+   "am-en": "Already signed in to %1 as %2 (use inv login -force to re-authorize)"
   }
  }
 }

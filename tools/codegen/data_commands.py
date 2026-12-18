@@ -186,6 +186,7 @@ CMD = [
             ("-status", "", "Show the current Infinity sign-in", "显示当前 Infinity 登录状态"),
             ("-logout", "", "Sign out and forget the stored credential", "退出登录并清除已存凭据"),
             ("-page", "<oauth|ologin>", "Infinity sign-in page (default oauth)", "Infinity 登录页（默认 oauth）"),
+            ("-force", "", "Re-authorize even when already signed in", "已登录时也重新授权"),
         ],
     },
     {

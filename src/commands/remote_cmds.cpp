@@ -315,6 +315,15 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     /* No token endpoint on this host; the login page supplies the token. */
   }
 
+  /* A stored credential is enough: re-running login should not force the
+     browser again (scripts and repeated setup runs hit this constantly). */
+  if (!has_flag(args, "-force") && !remote::load_token(host_of_url(base)).empty()) {
+    const std::string who = remote::load_user(host_of_url(base));
+    app.ui.line(msgf2("login.already", host_of_url(base),
+                      who.empty() ? std::string("(unknown)") : who));
+    return 0;
+  }
+
   int port = 0;
   if (remote::ologin_listen(port) != 0) {
     app.ui.warn(msg("login.no_port"));
