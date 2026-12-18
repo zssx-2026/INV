@@ -143,7 +143,7 @@ remote::Github github_for_write(App& app, const std::string& url) {
   if (token.empty()) {
     Failure f;
     f.code = 4001;
-    f.message = msg("login.needed");
+    f.message = msgf("login.needed_for", p.host);
     f.detail = p.host;
     throw f;
   }
@@ -311,8 +311,12 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
       return 1;
     }
     for (const auto& c : creds) {
-      app.ui.line(msgf2("login.status_in", c.host,
-                        c.user.empty() ? std::string("(unknown)") : c.user));
+      const std::string who = c.user.empty() ? std::string("(unknown)") : c.user;
+      if (c.saved_at.empty()) {
+        app.ui.line(msgf2("login.status_in", c.host, who));
+      } else {
+        app.ui.line(msgf3("login.status_in_at", c.host, who, c.saved_at));
+      }
     }
     return 0;
   }
@@ -607,9 +611,29 @@ int cmd_remote(App& app, const std::vector<std::string>&) {
     any = true;
     app.ui.line(kv.first.substr(4) + "  " + kv.second);
   }
+  const std::vector<remote::Credential> creds = remote::list_hosts();
+  if (app.json) {
+    /* Machine-readable view for scripts: remotes + every stored sign-in. */
+    Json out = Json::object();
+    Json remotes = Json::object();
+    for (const auto& kv : app.settings.raw()) {
+      if (starts_with(kv.first, "url_")) remotes.set(kv.first.substr(4), Json(kv.second));
+    }
+    out.set("remotes", remotes);
+    Json signins = Json::array();
+    for (const auto& c : creds) {
+      Json e = Json::object();
+      e.set("host", Json(c.host));
+      e.set("user", Json(c.user));
+      e.set("saved_at", Json(c.saved_at));
+      signins.push(e);
+    }
+    out.set("sign_in", signins);
+    app.ui.line(out.dump(2));
+    return 0;
+  }
   if (!any) app.ui.line(msg("remote.none"));
   /* Show the credential store so `inv remote` also answers "who am I here". */
-  const std::vector<remote::Credential> creds = remote::list_hosts();
   for (const auto& c : creds) {
     app.ui.line(msgf2("remote.signin", c.host, c.user.empty() ? std::string("(unknown)") : c.user));
   }

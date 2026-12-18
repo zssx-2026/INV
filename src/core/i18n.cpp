@@ -141,4 +141,9 @@ std::string msgf2(const std::string& key, const std::string& a1, const std::stri
   return substitute(msg(key), a1, a2, true);
 }
 
+std::string msgf3(const std::string& key, const std::string& a1, const std::string& a2,
+                  const std::string& a3) {
+  return replace_all(substitute(msg(key), a1, a2, true), "%3", a3);
+}
+
 }  // namespace vd

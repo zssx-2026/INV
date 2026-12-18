@@ -1640,6 +1640,18 @@
    "zh-cn": "stdin 没有令牌，且未设置 INV_TOKEN",
    "tr-cn": "stdin 沒有令牌，且未設定 INV_TOKEN",
    "am-en": "No token on stdin and INV_TOKEN is unset"
+  },
+  "login.status_in_at": {
+   "en": "Signed in to %1 as %2 — credential saved %3",
+   "zh-cn": "已登录 %1，账号 %2 —— 凭据保存于 %3",
+   "tr-cn": "已登錄 %1，帳號 %2 —— 憑據保存於 %3",
+   "am-en": "Signed in to %1 as %2 — credential saved %3"
+  },
+  "login.needed_for": {
+   "en": "Login required for %1. Run inv login",
+   "zh-cn": "需要登录 %1。请先运行 inv login",
+   "tr-cn": "需要登錄 %1。請先運行 inv login",
+   "am-en": "Login required for %1. Run inv login"
   }
  }
 }

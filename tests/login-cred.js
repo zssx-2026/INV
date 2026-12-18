@@ -75,6 +75,17 @@ stub.listen(0, '127.0.0.1', async () => {
   if (st1.code !== 0 || !/Signed in to 127\.0\.0\.1:\d+ as INV Designer/.test(st1.out))
     return finish(1, 'FAIL: -status after login (exit ' + st1.code + '). Output:\n' + st1.out);
 
+  if (!/credential saved/.test(st1.out))
+    return finish(1, 'FAIL: -status omits the save time: ' + st1.out);
+
+  const rjson = await run(['remote', '-json']);
+  let parsed = null;
+  try { parsed = JSON.parse(rjson.out); } catch (e) {}
+  if (!parsed || !Array.isArray(parsed.sign_in) || !parsed.sign_in[0] ||
+      !/^127\.0\.0\.1:\d+$/.test(parsed.sign_in[0].host) ||
+      parsed.sign_in[0].user !== 'INV Designer' || !parsed.sign_in[0].saved_at)
+    return finish(1, 'FAIL: inv remote -json shape: ' + rjson.out);
+
   const rem = await run(['remote']);
   if (!/sign-in\s+127\.0\.0\.1:\d+\s+as INV Designer/.test(rem.out))
     return finish(1, 'FAIL: inv remote did not list the sign-in. Output:\n' + rem.out);

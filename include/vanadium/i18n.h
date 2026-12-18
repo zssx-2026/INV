@@ -19,5 +19,7 @@ Lang language();
 /* printf-style formatting on top of msg(). */
 std::string msgf(const std::string& key, const std::string& a1);
 std::string msgf2(const std::string& key, const std::string& a1, const std::string& a2);
+std::string msgf3(const std::string& key, const std::string& a1, const std::string& a2,
+                  const std::string& a3);
 
 }  // namespace vd

@@ -123,6 +123,7 @@ bool parse_repo_url(const std::string& url, std::string& owner, std::string& rep
 /* Credentials store: %APPDATA%/inv/credentials.json */
 std::string load_token(const std::string& host);
 std::string load_user(const std::string& host);
+std::string load_saved_at(const std::string& host);
 void save_token(const std::string& host, const std::string& user, const std::string& token);
 bool forget_token(const std::string& host);
 
@@ -130,6 +131,7 @@ bool forget_token(const std::string& host);
 struct Credential {
   std::string host;
   std::string user;
+  std::string saved_at;
 };
 std::vector<Credential> list_hosts();
 

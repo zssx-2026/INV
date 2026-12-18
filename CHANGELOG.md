@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0 — 2026-12-18
+
+### Sign-in visibility
+- `inv login -status` shows when each credential was saved
+  (`… as <user> — credential saved <iso>`).
+- `inv remote -json` emits the machine-readable view (`remotes` plus every
+  stored `sign_in` with host, user and save time) for scripts and dashboards.
+- Remote operations that need a token now name the host in the error
+  (`Login required for <host>. Run inv login`) instead of a generic hint.
+- `msgf3()` joins the formatting helpers so three-placeholder messages work.
+
 ## 0.7.1 — 2026-12-18
 
 ### Sign-in

@@ -64,6 +64,16 @@ std::string load_user(const std::string& host) {
   return entry["user"].as_string_or("");
 }
 
+std::string load_saved_at(const std::string& host) {
+  Json store = load_store();
+  if (!store.contains("hosts")) return {};
+  const Json& hosts = store["hosts"];
+  if (!hosts.is_object() || !hosts.contains(host)) return {};
+  const Json& entry = hosts[host];
+  if (!entry.is_object() || !entry.contains("saved_at")) return {};
+  return entry["saved_at"].as_string_or("");
+}
+
 bool forget_token(const std::string& host) {
   Json store = load_store();
   if (!store.contains("hosts") || !store["hosts"].is_object()) return false;
@@ -87,6 +97,7 @@ std::vector<Credential> list_hosts() {
     Credential c;
     c.host = host;
     c.user = entry.contains("user") ? entry["user"].as_string_or("") : std::string();
+    c.saved_at = entry.contains("saved_at") ? entry["saved_at"].as_string_or("") : std::string();
     out.push_back(c);
   }
   return out;
