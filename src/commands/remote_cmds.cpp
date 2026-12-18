@@ -337,16 +337,16 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
                     "&auther=" + login_url_encode(auther) + "&timeout=600";
   if (!ologin_token.empty()) url += "&token=" + login_url_encode(ologin_token);
 
-  app.ui.line("Sign in to Infinity.Inc with your account in the browser.");
-  app.ui.line("If it does not open automatically, open this URL:");
+  app.ui.line(msg("login.browser_start"));
+  app.ui.line(msg("login.url_hint"));
   app.ui.line("  " + url);
 #ifdef _WIN32
   if (reinterpret_cast<intptr_t>(
           ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) <= 32) {
-    app.ui.warn("Could not open the browser automatically; open the URL above by hand.");
+    app.ui.warn(msg("login.no_browser"));
   }
 #endif
-  app.ui.line("Waiting for the Infinity sign-in to complete (up to 5 minutes)...");
+  app.ui.line(msg("login.waiting"));
 
   std::string user;
   std::string ns;
@@ -363,11 +363,11 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
       got = true;
       break;
     }
-    app.ui.line("The browser is not signed in to Infinity yet; keep waiting...");
+    app.ui.line(msg("login.still_waiting"));
   }
   remote::ologin_close();
   if (!got) {
-    app.ui.warn("Login was not completed (timed out or cancelled).");
+    app.ui.warn(msg("login.timed_out"));
     return 1;
   }
 

@@ -1859,6 +1859,15 @@ int cmd_doctor(App& app, const std::vector<std::string>&) {
                    ? std::string(", first=") + gen::proto_type_name(0)
                    : std::string()));
   app.ui.line(std::string("  transport  ") + transport_backend_name());
+  {
+    /* Who this machine is signed in as, without a separate round trip. */
+    std::string who;
+    for (const auto& c : remote::list_hosts()) {
+      if (!who.empty()) who += ", ";
+      who += c.host + " as " + (c.user.empty() ? std::string("(unknown)") : c.user);
+    }
+    app.ui.line(std::string("  sign-in    ") + (who.empty() ? std::string("not signed in") : who));
+  }
   app.ui.line(std::string("  elapsed    ") + human_duration(now_ms() - started));
   return 0;
 }

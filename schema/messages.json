@@ -1197,6 +1197,42 @@
    "tr-cn": "Infinity 登錄已通過，憑據已保存到 %1",
    "am-en": "Infinity sign-in approved; credential saved for %1"
   },
+  "login.browser_start": {
+   "en": "Sign in to Infinity.Inc with your account in the browser.",
+   "zh-cn": "请在浏览器里用你的 Infinity.Inc 账户登录。",
+   "tr-cn": "請在瀏覽器裡用你的 Infinity.Inc 帳戶登錄。",
+   "am-en": "Sign in to Infinity.Inc with your account in the browser."
+  },
+  "login.no_browser": {
+   "en": "Could not open the browser automatically; open the URL above by hand.",
+   "zh-cn": "无法自动打开浏览器，请手动访问上面的地址。",
+   "tr-cn": "無法自動打開瀏覽器，請手動訪問上面的地址。",
+   "am-en": "Could not open the browser automatically; open the URL above by hand."
+  },
+  "login.still_waiting": {
+   "en": "The browser is not signed in to Infinity yet; keep waiting...",
+   "zh-cn": "浏览器尚未完成 Infinity 登录，继续等待...",
+   "tr-cn": "瀏覽器尚未完成 Infinity 登錄，繼續等待...",
+   "am-en": "The browser is not signed in to Infinity yet; keep waiting..."
+  },
+  "login.timed_out": {
+   "en": "Login was not completed (timed out or cancelled).",
+   "zh-cn": "登录未完成（超时或已取消）。",
+   "tr-cn": "登錄未完成（超時或已取消）。",
+   "am-en": "Login was not completed (timed out or cancelled)."
+  },
+  "login.url_hint": {
+   "en": "If it does not open automatically, open this URL:",
+   "zh-cn": "若未自动打开，请手动访问：",
+   "tr-cn": "若未自動打開，請手動訪問：",
+   "am-en": "If it does not open automatically, open this URL:"
+  },
+  "login.waiting": {
+   "en": "Waiting for the Infinity sign-in to complete (up to 5 minutes)...",
+   "zh-cn": "正在等待 Infinity 登录完成（最多 5 分钟）...",
+   "tr-cn": "正在等待 Infinity 登錄完成（最多 5 分鐘）...",
+   "am-en": "Waiting for the Infinity sign-in to complete (up to 5 minutes)..."
+  },
   "login.logged_in": {
    "en": "Logged in to Infinity as %1%2",
    "zh-cn": "已登录 Infinity，账号 %1%2",

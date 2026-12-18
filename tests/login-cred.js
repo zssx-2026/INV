@@ -76,6 +76,10 @@ stub.listen(0, '127.0.0.1', async () => {
   if (!/sign-in\s+127\.0\.0\.1:\d+\s+as INV Designer/.test(rem.out))
     return finish(1, 'FAIL: inv remote did not list the sign-in. Output:\n' + rem.out);
 
+  const doc = await run(['doctor']);
+  if (!/sign-in\s+127\.0\.0\.1:\d+ as INV Designer/.test(doc.out))
+    return finish(1, 'FAIL: inv doctor did not list the sign-in. Output:\n' + doc.out);
+
   const lo = await run(['login', '-infinity', base, '-logout']);
   if (lo.code !== 0 || !/Signed out of/.test(lo.out))
     return finish(1, 'FAIL: -logout (exit ' + lo.code + '). Output:\n' + lo.out);
