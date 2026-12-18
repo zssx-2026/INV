@@ -257,13 +257,23 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
       }
       return 0;
     }
-    if (remote::load_token(host).empty()) {
+    /* List every host we hold a credential for, the Infinity one first: a
+       GitHub token used to leave -status saying "not signed in" while push,
+       pull and release worked fine. Exit 0 when anything is signed in. */
+    std::vector<remote::Credential> creds = remote::list_hosts();
+    std::stable_sort(creds.begin(), creds.end(),
+                     [&host](const remote::Credential& a, const remote::Credential& b) {
+                       return (a.host == host) != (b.host == host);
+                     });
+    if (creds.empty()) {
       app.ui.line(msgf("login.status_out", host));
       /* Exit 1 so scripts can branch on the sign-in state. */
       return 1;
     }
-    const std::string who = remote::load_user(host);
-    app.ui.line(msgf2("login.status_in", host, who.empty() ? std::string("(unknown)") : who));
+    for (const auto& c : creds) {
+      app.ui.line(msgf2("login.status_in", c.host,
+                        c.user.empty() ? std::string("(unknown)") : c.user));
+    }
     return 0;
   }
 
