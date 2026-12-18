@@ -771,6 +771,16 @@
       "tr-cn": "已登錄時也重新授權",
       "am-en": "Re-authorize even when already signed in"
      }
+    },
+    {
+     "flag": "-all",
+     "arg": "",
+     "summary": {
+      "en": "With -logout: sign out of every stored host",
+      "zh-cn": "与 -logout 同用：退出所有已登录主机",
+      "tr-cn": "與 -logout 同用：登出所有已登錄主機",
+      "am-en": "With -logout: sign out of every stored host"
+     }
     }
    ]
   },

@@ -26,9 +26,12 @@ const finish = (code, msg) => {
   console.log(msg);
   process.exit(code);
 };
-const run = (args, onOut) => new Promise((resolve) => {
-  const c = spawn(INV, args, { env: Object.assign({}, process.env, { APPDATA: appdata }), windowsHide: true });
+const run = (args, onOut, opts) => new Promise((resolve) => {
+  const extra = (opts && opts.env) || {};
+  const env = Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }, extra);
+  const c = spawn(INV, args, { env, windowsHide: true });
   let out = '';
+  try { if (opts && opts.input !== undefined) c.stdin.write(opts.input); c.stdin.end(); } catch (e) {}
   c.stdout.on('data', (d) => { out += d.toString(); onOut && onOut(out); });
   c.stderr.on('data', (d) => { out += d.toString(); onOut && onOut(out); });
   c.on('exit', (code) => resolve({ code, out }));
@@ -96,7 +99,24 @@ stub.listen(0, '127.0.0.1', async () => {
   if (!/sign-in\s+not signed in/.test(rem2.out))
     return finish(1, 'FAIL: inv remote still lists a credential after logout. Output:\n' + rem2.out);
 
-  finish(0, 'PASS: -status exit 0/1 and -logout clear the credential');
+  /* -token - reads the secret from stdin; INV_TOKEN covers unattended runs. */
+  const stdinTok = await run(['login', '-token', '-', base], null, { input: 'ioat-stdin' + String.fromCharCode(10) });
+  if (stdinTok.code !== 0 || !/Saved token/.test(stdinTok.out))
+    return finish(1, 'FAIL: -token - (exit ' + stdinTok.code + '): ' + stdinTok.out);
+
+  const all1 = await run(['login', '-infinity', base, '-logout', '-all']);
+  if (all1.code !== 0 || !/Signed out of/.test(all1.out))
+    return finish(1, 'FAIL: -logout -all (exit ' + all1.code + '): ' + all1.out);
+
+  const envTok = await run(['login', '-token', '-', base], null, { env: { INV_TOKEN: 'ioat-env' } });
+  if (envTok.code !== 0 || !/Saved token/.test(envTok.out))
+    return finish(1, 'FAIL: INV_TOKEN (exit ' + envTok.code + '): ' + envTok.out);
+
+  const all2 = await run(['login', '-infinity', base, '-logout', '-all']);
+  if (all2.code !== 0 || /store any|No stored credential/i.test(all2.out))
+    return finish(1, 'FAIL: -logout -all with a credential (exit ' + all2.code + '): ' + all2.out);
+
+  finish(0, 'PASS: -status/-logout, stdin+env tokens, and -logout -all work');
 });
 
-setTimeout(() => finish(1, 'FAIL: timed out'), 20000);
+setTimeout(() => finish(1, "FAIL: timed out"), 45000);

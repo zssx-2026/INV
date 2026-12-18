@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.1 — 2026-12-18
+
+### Sign-in
+- `inv login -token -` reads the token from stdin, keeping it out of the shell
+  history and the process list; `INV_TOKEN` supplies it for unattended runs.
+- `inv login -logout -all` signs out of every stored host in one call.
+- Rejecting an explicitly requested but empty token (stdin empty and `INV_TOKEN`
+  unset) with a clear message instead of silently opening the browser.
+
+### Tests
+- `tests/login-cred.js` covers the stdin token, the `INV_TOKEN` fallback and
+  `-logout -all`, alongside the existing status/logout/force/page cases.
+
 ## 0.7.0 — 2026-12-18
 
 Infinity account sign-in is the headline: `inv login` now authorizes against the

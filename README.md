@@ -22,8 +22,18 @@ inv login                 # open the Infinity.Inc sign-in page
 inv login -status         # show the current sign-in
 inv login -logout         # sign out (forget the stored credential)
 inv login -token <pat>    # store a token by hand (e.g. a GitHub PAT)
+inv login -token -        # read the token from stdin (keeps it out of history)
+inv login -force          # re-authorize even when a credential exists
+inv login -page ologin    # use /login/ instead of /login/oauth/
+inv login -logout -all    # sign out of every stored host
 inv login -infinity <url> # point at another Infinity.Inc deployment
 ```
+
+`inv login -token -` reads the secret from stdin and `INV_TOKEN` supplies it for
+unattended runs, so tokens never appear in the process list or shell history.
+Re-running `inv login` with a credential present is a no-op that names the
+current account; `-force` re-opens the browser. `inv remote` and `inv doctor`
+print the stored sign-ins.
 
 The maintained Infinity.Inc site is serverless (GitHub Pages at
 `infinity-studio-craft.github.io`). `inv login` opens its `/login/oauth` page with

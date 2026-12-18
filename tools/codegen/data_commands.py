@@ -187,6 +187,7 @@ CMD = [
             ("-logout", "", "Sign out and forget the stored credential", "退出登录并清除已存凭据"),
             ("-page", "<oauth|ologin>", "Infinity sign-in page (default oauth)", "Infinity 登录页（默认 oauth）"),
             ("-force", "", "Re-authorize even when already signed in", "已登录时也重新授权"),
+            ("-all", "", "With -logout: sign out of every stored host", "与 -logout 同用：退出所有已登录主机"),
         ],
     },
     {

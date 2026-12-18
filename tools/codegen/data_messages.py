@@ -245,6 +245,8 @@ MSG = [
     ("login.status_in", "Signed in to %1 as %2", "已登录 %1，账号 %2"),
     ("login.status_out", "Not signed in to %1", "尚未登录 %1"),
     ("login.token_hint", "Paste the GitHub token for %1", "请粘贴 %1 的 GitHub 令牌"),
+    ("login.token_hint_empty", "No token on stdin and INV_TOKEN is unset",
+     "stdin 没有令牌，且未设置 INV_TOKEN"),
     ("login.token_prompt", "token", "token"),
     ("login.unknown_page", "Unknown sign-in page '%1'; use oauth or ologin",
      "未知登录页 '%1'，请用 oauth 或 ologin"),

@@ -1634,6 +1634,12 @@
    "zh-cn": "已登录 %1，账号 %2（如需重新授权请用 inv login -force）",
    "tr-cn": "已登錄 %1，帳號 %2（如需重新授權請用 inv login -force）",
    "am-en": "Already signed in to %1 as %2 (use inv login -force to re-authorize)"
+  },
+  "login.token_hint_empty": {
+   "en": "No token on stdin and INV_TOKEN is unset",
+   "zh-cn": "stdin 没有令牌，且未设置 INV_TOKEN",
+   "tr-cn": "stdin 沒有令牌，且未設定 INV_TOKEN",
+   "am-en": "No token on stdin and INV_TOKEN is unset"
   }
  }
 }

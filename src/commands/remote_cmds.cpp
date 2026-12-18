@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -239,8 +240,35 @@ std::string host_of_url(const std::string& url) {
 int cmd_login(App& app, const std::vector<std::string>& args) {
   load_settings(app);
   const std::vector<std::string> pos = positionals(args);
-  const std::string token = opt_value(args, "-token", std::string());
+  std::string token = opt_value(args, "-token", std::string());
   const std::string name = opt_value(args, "-name", std::string());
+  /* opt_value reads a leading '-' as another flag, so "-token -" needs a
+     literal scan before the stdin path can see it. */
+  for (std::size_t i = 1; i + 1 < args.size(); ++i) {
+    if (args[i] == "-token" && args[i + 1] == "-") {
+      token = "-";
+      break;
+    }
+  }
+  /* "-token -" reads the secret from stdin so it stays out of the shell history
+     and the process list; INV_TOKEN does the same for unattended runs. */
+  if (token == "-") {
+    std::string line;
+    if (!std::getline(std::cin, line)) line.clear();
+    token = trim(line);
+    if (token.empty()) token = std::string();
+  }
+  if (token.empty()) {
+    const char* env_token = std::getenv("INV_TOKEN");
+    if (env_token != nullptr && *env_token != ' ') token = trim(std::string(env_token));
+  }
+  if (token == "-") token.clear();
+  const bool token_requested =
+      has_flag(args, "-token") || !token.empty();
+  if (token_requested && token.empty()) {
+    app.ui.error(4001, msg("login.token_hint_empty"));
+    return 1;
+  }
 
   /* -status / -logout inspect or clear the stored Infinity credential. */
   if (has_flag(args, "-status") || has_flag(args, "-logout")) {
@@ -250,6 +278,18 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     while (!host_base.empty() && host_base.back() == '/') host_base.pop_back();
     const std::string host = host_of_url(host_base);
     if (has_flag(args, "-logout")) {
+      /* -all signs out of every host, not just the Infinity one. */
+      if (has_flag(args, "-all")) {
+        const std::vector<remote::Credential> all = remote::list_hosts();
+        if (all.empty()) {
+          app.ui.line(msgf("login.no_store", host));
+          return 0;
+        }
+        for (const auto& c : all) {
+          if (remote::forget_token(c.host)) app.ui.line(msgf("login.signed_out", c.host));
+        }
+        return 0;
+      }
       if (remote::forget_token(host)) {
         app.ui.line(msgf("login.signed_out", host));
       } else {
