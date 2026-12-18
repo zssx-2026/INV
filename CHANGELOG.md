@@ -1,0 +1,38 @@
+# Changelog
+
+## 0.7.0 — 2026-12-18
+
+Infinity account sign-in is the headline: `inv login` now authorizes against the
+maintained Infinity site in the browser and the credential is used by the whole
+remote stack.
+
+### Sign-in
+- `inv login` opens `https://infinity-studio-craft.github.io/login/oauth/` with a
+  loopback callback; the CLI waits for the approval redirect and stores the
+  credential for that host.
+- `inv login -status` lists every host with a stored credential (Infinity first)
+  and exits 1 only when nothing is signed in.
+- `inv login -logout` clears the Infinity credential; the entry is removed from
+  `credentials.json` rather than left as a null placeholder.
+- `inv login -page <oauth|ologin>` selects `/login/oauth/` (default) or `/login/`.
+- Re-running `inv login` with a credential present is a no-op that names the
+  current account; `-force` re-runs the browser authorization.
+- `inv remote` and `inv doctor` report the sign-in (`sign-in <host> as <user>`,
+  or `not signed in`).
+- `inv login` and its status text are localized (en / zh-cn / tr-cn / am-en).
+
+### CLI
+- `-help` / `-h` / `--help` no longer run the command: `dispatch()` intercepts
+  them for every command and prints that command's usage (`inv login -help`
+  used to start a real sign-in, `inv clone -help` used to clone).
+- Unknown `-page` values are rejected with exit code 2.
+
+### Tests
+- `tests/login-e2e.js`: stub Infinity page → loopback approval → credential file.
+- `tests/login-cred.js`: `-status` exit codes, `-logout` clearing, `inv remote`
+  and `inv doctor` sign-in rows, `-page` handling, and the idempotent re-login.
+
+## 0.6.9
+
+- Remote uploads over the native transport (winsock2 + schannel), installer and
+  acceptance gate hardening.

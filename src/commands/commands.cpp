@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.6.9";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.7.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
