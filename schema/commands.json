@@ -589,6 +589,49 @@
    ]
   },
   {
+   "name": "active",
+   "args": "[dir]",
+   "summary": {
+    "en": "Select the environment (archive) this shell works in",
+    "zh-cn": "选择当前 shell 使用的环境（存档）",
+    "tr-cn": "選擇當前 shell 使用的環境（存檔）",
+    "am-en": "Select the environment (archive) this shell works in"
+   },
+   "options": [
+    {
+     "flag": "-path",
+     "arg": "<dir>",
+     "summary": {
+      "en": "Archive directory to activate",
+      "zh-cn": "要激活的存档目录",
+      "tr-cn": "要激活的存档目录",
+      "am-en": "Archive directory to activate"
+     }
+    },
+    {
+     "flag": "-branch",
+     "arg": "<name>",
+     "summary": {
+      "en": "Branch to bind, defaults to /",
+      "zh-cn": "绑定的分支，默认 /",
+      "tr-cn": "绑定的分支，默认 /",
+      "am-en": "Branch to bind, defaults to /"
+     }
+    }
+   ]
+  },
+  {
+   "name": "clear",
+   "args": "",
+   "summary": {
+    "en": "Forget the active environment",
+    "zh-cn": "清除已激活的环境",
+    "tr-cn": "清除已激活的環境",
+    "am-en": "Forget the active environment"
+   },
+   "options": []
+  },
+  {
    "name": "clone",
    "args": "<url>",
    "summary": {

@@ -154,6 +154,21 @@ CMD = [
         ],
     },
     {
+        "name": "active", "args": "[dir]",
+        "en": "Select the environment (archive) this shell works in",
+        "zh": "选择当前 shell 使用的环境（存档）",
+        "opts": [
+            ("-path", "<dir>", "Archive directory to activate", "要激活的存档目录"),
+            ("-branch", "<name>", "Branch to bind, defaults to /", "绑定的分支，默认 /"),
+        ],
+    },
+    {
+        "name": "clear", "args": "",
+        "en": "Forget the active environment",
+        "zh": "清除已激活的环境",
+        "opts": [],
+    },
+    {
         "name": "clone", "args": "<url>",
         "en": "Clone a remote archive into a new directory",
         "zh": "把远程存档克隆到新目录",

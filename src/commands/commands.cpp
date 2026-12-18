@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.8.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.9.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -2229,8 +2229,19 @@ int cmd_active(App& app, const std::vector<std::string>& args) {
     print_help(app, "active");
     return 0;
   }
+  /* Bare `inv active` reports the environment this shell is bound to. */
+  const std::vector<std::string> pos = positionals(args);
   const std::string opt = opt_value(args, "-path", std::string());
-  const std::string start = opt.empty() ? app.cwd : opt;
+  if (opt.empty() && pos.size() < 2) {
+    ActiveEnv cur;
+    if (!load_active(app, cur)) {
+      app.ui.line(msg("active.none"));
+      return 1;
+    }
+    app.ui.line(msgf3("active.current", cur.name, cur.path, cur.branch));
+    return 0;
+  }
+  const std::string start = opt.empty() ? pos[1] : opt;
   std::string root;
   if (Archive::looks_like_archive(fs::absolute(start))) {
     root = fs::absolute(start);
@@ -2249,6 +2260,7 @@ int cmd_active(App& app, const std::vector<std::string>& args) {
   fs::mkdirs(app.home);
   fs::write_file_atomic(active_path(app), text);
   app.entered_archive = root;
+  app.ui.line(msgf3("active.set", a.name(), root, branch));
   return 0;
 }
 
@@ -2301,6 +2313,8 @@ const CmdEntry kCommands[] = {
     {"fork", cmd_fork},
     {"serve", cmd_serve},
     {"login", cmd_login},
+    {"active", cmd_active},
+    {"clear", cmd_clear},
     {"release", cmd_release},
     {"compact", cmd_compact},
     {"edit", cmd_edit},

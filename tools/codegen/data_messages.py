@@ -200,6 +200,9 @@ MSG = [
     ("ui.info", "Information", "信息"),
     ("ui.clean", "Nothing to do", "无需操作"),
     # ---- v0.5.0 coverage: keys referenced by kernel code -------------------
+    ("active.current", "Active environment: %1 at %2 (branch %3)", "当前环境：%1（%2，分支 %3）"),
+    ("active.none", "No active environment (run: inv active <dir>)", "没有激活的环境（运行 inv active <目录>）"),
+    ("active.set", "Activated %1 at %2 (branch %3)", "已激活 %1（%2，分支 %3）"),
     ("archive.not_found", "Archive not found", "未找到存档"),
     ("cli.missing_arg", "Missing argument for", "缺少参数"),
     ("cli.no_command", "Unknown command", "未知命令"),

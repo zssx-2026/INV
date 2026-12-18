@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.0 — 2026-12-18
+
+### Environments
+- `inv active` is now a real command (it was implemented but never registered,
+  so the CLI answered `unknown command`). Bare `inv active` reports the bound
+  environment (`Active environment: <name> at <path> (branch /x)`) and exits 1
+  when none is set; `inv active <dir>` (or `-path`) binds an archive, with
+  `-branch` selecting the branch.
+- `inv clear` is registered too: it forgets the active environment.
+- Both are documented in `inv help`, `schema/commands.json` and the message
+  catalog (en / zh-cn / tr-cn / am-en).
+- `tests/active.js` covers activate → report → clear.
+
 ## 0.8.0 — 2026-12-18
 
 ### Sign-in visibility

@@ -1652,6 +1652,24 @@
    "zh-cn": "需要登录 %1。请先运行 inv login",
    "tr-cn": "需要登錄 %1。請先運行 inv login",
    "am-en": "Login required for %1. Run inv login"
+  },
+  "active.current": {
+   "en": "Active environment: %1 at %2 (branch %3)",
+   "zh-cn": "当前环境：%1（%2，分支 %3）",
+   "tr-cn": "當前環境：%1（%2，分支 %3）",
+   "am-en": "Active environment: %1 at %2 (branch %3)"
+  },
+  "active.none": {
+   "en": "No active environment (run: inv active <dir>)",
+   "zh-cn": "没有激活的环境（运行 inv active <目录>）",
+   "tr-cn": "沒有激活的環境（運行 inv active <目錄>）",
+   "am-en": "No active environment (run: inv active <dir>)"
+  },
+  "active.set": {
+   "en": "Activated %1 at %2 (branch %3)",
+   "zh-cn": "已激活 %1（%2，分支 %3）",
+   "tr-cn": "已激活 %1（%2，分支 %3）",
+   "am-en": "Activated %1 at %2 (branch %3)"
   }
  }
 }
