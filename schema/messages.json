@@ -1191,6 +1191,54 @@
    "tr-cn": "已保存 %1 的令牌為 %2",
    "am-en": "Saved token for %1 as %2"
   },
+  "login.approved": {
+   "en": "Infinity sign-in approved; credential saved for %1",
+   "zh-cn": "Infinity 登录已通过，凭据已保存到 %1",
+   "tr-cn": "Infinity 登錄已通過，憑據已保存到 %1",
+   "am-en": "Infinity sign-in approved; credential saved for %1"
+  },
+  "login.logged_in": {
+   "en": "Logged in to Infinity as %1%2",
+   "zh-cn": "已登录 Infinity，账号 %1%2",
+   "tr-cn": "已登錄 Infinity，帳號 %1%2",
+   "am-en": "Logged in to Infinity as %1%2"
+  },
+  "login.no_port": {
+   "en": "Cannot open a local callback port for the browser login",
+   "zh-cn": "无法为浏览器登录打开本地回调端口",
+   "tr-cn": "無法為瀏覽器登錄打開本地回調端口",
+   "am-en": "Cannot open a local callback port for the browser login"
+  },
+  "login.no_store": {
+   "en": "No stored credential for %1",
+   "zh-cn": "没有 %1 的已存凭据",
+   "tr-cn": "沒有 %1 的已存憑據",
+   "am-en": "No stored credential for %1"
+  },
+  "login.signed_out": {
+   "en": "Signed out of %1",
+   "zh-cn": "已退出 %1",
+   "tr-cn": "已退出 %1",
+   "am-en": "Signed out of %1"
+  },
+  "login.status_in": {
+   "en": "Signed in to %1 as %2",
+   "zh-cn": "已登录 %1，账号 %2",
+   "tr-cn": "已登錄 %1，帳號 %2",
+   "am-en": "Signed in to %1 as %2"
+  },
+  "login.status_out": {
+   "en": "Not signed in to %1",
+   "zh-cn": "尚未登录 %1",
+   "tr-cn": "尚未登錄 %1",
+   "am-en": "Not signed in to %1"
+  },
+  "login.unknown_page": {
+   "en": "Unknown sign-in page '%1'; use oauth or ologin",
+   "zh-cn": "未知登录页 '%1'，请用 oauth 或 ologin",
+   "tr-cn": "未知登錄頁 '%1'，請用 oauth 或 ologin",
+   "am-en": "Unknown sign-in page '%1'; use oauth or ologin"
+  },
   "login.token_hint": {
    "en": "Paste the GitHub token for %1",
    "zh-cn": "请粘贴 %1 的 GitHub 令牌",
@@ -1274,6 +1322,18 @@
    "zh-cn": "未配置远程",
    "tr-cn": "未配置遠程",
    "am-en": "No remotes configured"
+  },
+  "remote.signin": {
+   "en": "sign-in  %1  as %2",
+   "zh-cn": "登录  %1  账号 %2",
+   "tr-cn": "登錄  %1  帳號 %2",
+   "am-en": "sign-in  %1  as %2"
+  },
+  "remote.signin_none": {
+   "en": "sign-in  not signed in (run: inv login)",
+   "zh-cn": "登录  未登录（运行 inv login）",
+   "tr-cn": "登錄  未登錄（運行 inv login）",
+   "am-en": "sign-in  not signed in (run: inv login)"
   },
   "report.written": {
    "en": "Report written to %1",

@@ -251,19 +251,19 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     const std::string host = host_of_url(host_base);
     if (has_flag(args, "-logout")) {
       if (remote::forget_token(host)) {
-        app.ui.line("Signed out of " + host + ".");
+        app.ui.line(msgf("login.signed_out", host));
       } else {
-        app.ui.line("No stored credential for " + host + ".");
+        app.ui.line(msgf("login.no_store", host));
       }
       return 0;
     }
     if (remote::load_token(host).empty()) {
-      app.ui.line("Not signed in to " + host + ".");
+      app.ui.line(msgf("login.status_out", host));
       /* Exit 1 so scripts can branch on the sign-in state. */
       return 1;
     }
     const std::string who = remote::load_user(host);
-    app.ui.line("Signed in to " + host + " as " + (who.empty() ? std::string("(unknown)") : who) + ".");
+    app.ui.line(msgf2("login.status_in", host, who.empty() ? std::string("(unknown)") : who));
     return 0;
   }
 
@@ -317,7 +317,7 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
 
   int port = 0;
   if (remote::ologin_listen(port) != 0) {
-    app.ui.warn("Cannot open a local callback port for the browser login.");
+    app.ui.warn(msg("login.no_port"));
     return 1;
   }
   const std::string redirect = "http://127.0.0.1:" + std::to_string(port) + "/callback";
@@ -329,7 +329,7 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
     page_path = "/login/";
   } else {
     remote::ologin_close();
-    app.ui.warn("Unknown sign-in page '" + page + "'; use oauth or ologin.");
+    app.ui.warn(msgf("login.unknown_page", page));
     return 2;
   }
   std::string url = base + page_path + "?redirecturl=" + login_url_encode(redirect) +
@@ -381,10 +381,9 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
   }
   remote::save_token(host_of_url(base), identity, ologin_token.empty() ? std::string("infinity") : ologin_token);
   if (starts_with(user, "approved")) {
-    app.ui.line("Infinity sign-in approved; credential saved for " + host_of_url(base) + ".");
+    app.ui.line(msgf("login.approved", host_of_url(base)));
   } else {
-    app.ui.line("Logged in to Infinity as " + user +
-                (ns.empty() ? std::string() : " (" + ns + ")") + ".");
+    app.ui.line(msgf2("login.logged_in", user, ns.empty() ? std::string() : " (" + ns + ")"));
   }
   return 0;
 }
@@ -553,9 +552,9 @@ int cmd_remote(App& app, const std::vector<std::string>&) {
   /* Show the credential store so `inv remote` also answers "who am I here". */
   const std::vector<remote::Credential> creds = remote::list_hosts();
   for (const auto& c : creds) {
-    app.ui.line("sign-in  " + c.host + "  as " + (c.user.empty() ? std::string("(unknown)") : c.user));
+    app.ui.line(msgf2("remote.signin", c.host, c.user.empty() ? std::string("(unknown)") : c.user));
   }
-  if (creds.empty()) app.ui.line("sign-in  not signed in (run: inv login)");
+  if (creds.empty()) app.ui.line(msg("remote.signin_none"));
   return 0;
 }
 
