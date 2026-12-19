@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0 — 2026-12-19
+
+### JSON output
+- `inv log -json` prints the history as one array: `seq`, `branch`, `id`,
+  `parent`, `time`, `message`, `files`, `bytes` and the `tags` pointing at that
+  snapshot; `-n`/`-limit` and the other filters still apply.
+- `inv diff -json` prints `{archive, branch, changes:[{status, path, size, sha}]}`
+  with `A`/`M`/`D` statuses — the same change set the text output shows.
+- `node tests/json.js` checks both, including tags in the history and the
+  clean-tree case.
+
 ## 1.1.0 — 2026-12-19
 
 ### Commits with a message

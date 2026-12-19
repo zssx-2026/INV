@@ -336,6 +336,7 @@ inv log
 | `-until` | <date\|@seq> | Only snapshots at or before a date or sequence | 只列出该日期或序号及之前的快照 |
 | `-grep` | <text> | Only snapshots whose message contains the text | 只列出说明中包含该文本的快照 |
 | `-tags` | — | Show the tags pointing at each snapshot | 显示指向各快照的标签 |
+| `-json` | — | Print the history as JSON | 以 JSON 输出历史 |
 
 ```text
 $ inv log -help
@@ -349,6 +350,7 @@ usage: inv log [options]
   -until <date|@seq>    Only snapshots at or before a date or sequence
   -grep <text>          Only snapshots whose message contains the text
   -tags                 Show the tags pointing at each snapshot
+  -json                 Print the history as JSON
 ```
 
 ---
@@ -373,6 +375,7 @@ inv diff
 | `-name-only` | — | Print changed paths only | 只打印变更路径 |
 | `-stat` | — | Print per file change counts | 打印每个文件的变更统计 |
 | `-path` | <glob> | Limit the comparison to matching paths | 只比较匹配的路径 |
+| `-json` | — | Print the change set as JSON | 以 JSON 输出变更集 |
 
 ```text
 $ inv diff -help
@@ -381,6 +384,7 @@ usage: inv diff [options]
   -name-only            Print changed paths only
   -stat                 Print per file change counts
   -path <glob>          Limit the comparison to matching paths
+  -json                 Print the change set as JSON
 ```
 
 ---

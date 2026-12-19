@@ -343,6 +343,16 @@
       "tr-cn": "顯示指向各快照的標籤",
       "am-en": "Show the tags pointing at each snapshot"
      }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the history as JSON",
+      "zh-cn": "以 JSON 输出历史",
+      "tr-cn": "以 JSON 輸出歷史",
+      "am-en": "Print the history as JSON"
+     }
     }
    ]
   },
@@ -384,6 +394,16 @@
       "zh-cn": "只比较匹配的路径",
       "tr-cn": "只比較匹配的路徑",
       "am-en": "Limit the comparison to matching paths"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the change set as JSON",
+      "zh-cn": "以 JSON 输出变更集",
+      "tr-cn": "以 JSON 輸出變更集",
+      "am-en": "Print the change set as JSON"
      }
     }
    ]
