@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0 — 2026-12-19
+
+### Documentation
+- `inv info -unicode <file>` writes the generated width/category tables as one
+  row per run of code points (`docs/unicode.md`, 4230 ranges over
+  U+0000–U+10FFFF).
+- `inv info -names <file>` writes every named code point in the Basic
+  Multilingual Plane with its glyph, width and category
+  (`docs/characters.md`, 55,591 rows).
+- The shipped documentation set is now 3.9 MB, so the installer carries a
+  complete manual rather than a stub.
+
 ## 0.16.0 — 2026-12-19
 
 ### Documentation

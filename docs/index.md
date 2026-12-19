@@ -20,6 +20,8 @@ with [architecture](architecture.md) if you want to change it.
 | [errors](errors.md) | every numeric error code and its text (generated) |
 | [http](http.md) | status codes, header names, MIME types the transport resolves (generated) |
 | [protocol](protocol.md) | field codecs and their vectors (generated) |
+| [unicode](unicode.md) | Unicode width and general-category ranges (generated) |
+| [characters](characters.md) | every named BMP code point with its width and category (generated) |
 | [selftest](selftest.md) | every generated self-test vector and its result (generated) |
 | [changelog](changelog.md) | release notes |
 

@@ -1522,7 +1522,28 @@
     "tr-cn": "展示當前版本的信息",
     "am-en": "Show current version information"
    },
-   "options": []
+   "options": [
+    {
+     "flag": "-unicode",
+     "arg": "<file>",
+     "summary": {
+      "en": "Write the Unicode width and category table as Markdown",
+      "zh-cn": "把 Unicode 宽度与分类表写成 Markdown",
+      "tr-cn": "把 Unicode 寬度與分類表寫成 Markdown",
+      "am-en": "Write the Unicode width and category table as Markdown"
+     }
+    },
+    {
+     "flag": "-names",
+     "arg": "<file>",
+     "summary": {
+      "en": "Write every named BMP code point as Markdown",
+      "zh-cn": "把基本多文种平面全部有名字符写成 Markdown",
+      "tr-cn": "把基本多文種平面全部有名字元寫成 Markdown",
+      "am-en": "Write every named BMP code point as Markdown"
+     }
+    }
+   ]
   },
   {
    "name": "add",
