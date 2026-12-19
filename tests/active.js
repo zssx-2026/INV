@@ -32,9 +32,12 @@ const run = (args, cwd) => new Promise((resolve) => {
 });
 
 (async () => {
+  const reset = await run(['clear']);
+  if (reset.code !== 0) return finish(1, 'FAIL: inv clear (exit ' + reset.code + '): ' + reset.out);
+
   const none = await run(['active']);
   if (none.code !== 1 || !/No active environment|not activated/i.test(none.out))
-    return finish(1, 'FAIL: bare active before any activation (exit ' + none.code + '): ' + none.out);
+    return finish(1, 'FAIL: bare active with nothing bound (exit ' + none.code + '): ' + none.out);
 
   const init = await run(['init']);
   if (init.code !== 0) return finish(1, 'FAIL: inv init (exit ' + init.code + '): ' + init.out);
@@ -62,6 +65,18 @@ const run = (args, cwd) => new Promise((resolve) => {
   const initSh = await run(['shell-init', 'bash']);
   if (initSh.code !== 0 || !/PROMPT_COMMAND/.test(initSh.out) || !/inv prompt/.test(initSh.out))
     return finish(1, 'FAIL: shell-init bash: ' + initSh.out);
+
+  const badOpt = await run(['active', '-bogus']);
+  if (badOpt.code === 0 || !/Unknown option|不支持选项/.test(badOpt.out))
+    return finish(1, 'FAIL: unknown option accepted: ' + badOpt.out);
+
+  const extra = await run(['active', arch, 'oops']);
+  if (extra.code === 0 || !/Too many arguments/.test(extra.out))
+    return finish(1, 'FAIL: extra positional accepted: ' + extra.out);
+
+  const typo = await run(['aktive']);
+  if (typo.code === 0 || !/Did you mean|你可能想用/.test(typo.out) || !/active/.test(typo.out))
+    return finish(1, 'FAIL: unknown command did not suggest: ' + typo.out);
 
   const clr = await run(['clear']);
   if (clr.code !== 0) return finish(1, 'FAIL: inv clear (exit ' + clr.code + '): ' + clr.out);

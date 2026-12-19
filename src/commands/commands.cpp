@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.10.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.11.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -2335,6 +2335,91 @@ int cmd_clear(App& app, const std::vector<std::string>& args) {
   return 0;
 }
 
+
+/* ---------- argument validation ---------- */
+namespace {
+
+int gen_index_of(const std::string& name) {
+  for (int i = 0; i < gen::command_count(); ++i) {
+    const char* n = gen::command_name(i);
+    if (n != nullptr && name == n) return i;
+  }
+  return -1;
+}
+
+int edit_distance(const std::string& a, const std::string& b) {
+  std::vector<int> prev(b.size() + 1), cur(b.size() + 1);
+  for (std::size_t j = 0; j <= b.size(); ++j) prev[j] = static_cast<int>(j);
+  for (std::size_t i = 1; i <= a.size(); ++i) {
+    cur[0] = static_cast<int>(i);
+    for (std::size_t j = 1; j <= b.size(); ++j) {
+      const int cost = a[i - 1] == b[j - 1] ? 0 : 1;
+      int best = prev[j] + 1;
+      if (cur[j - 1] + 1 < best) best = cur[j - 1] + 1;
+      if (prev[j - 1] + cost < best) best = prev[j - 1] + cost;
+      cur[j] = best;
+    }
+    prev.swap(cur);
+  }
+  return prev[b.size()];
+}
+
+/* Options a command accepts, from the generated schema. Stores the flags. */
+std::vector<std::string> accepted_flags(int cmd_index) {
+  std::vector<std::string> flags;
+  const int n = gen::command_option_count(cmd_index);
+  for (int i = 0; i < n; ++i) {
+    const char* f = gen::command_option_flag(cmd_index, i);
+    if (f != nullptr) flags.emplace_back(f);
+  }
+  const int g = gen::command_option_count(-1);
+  for (int i = 0; i < g; ++i) {
+    const char* f = gen::command_option_flag(-1, i);
+    if (f != nullptr) flags.emplace_back(f);
+  }
+  return flags;
+}
+
+/* Closest candidates for an unknown token, best first, capped for readability. */
+std::string suggest(const std::string& token, const std::vector<std::string>& pool) {
+  std::vector<std::pair<int, std::string>> scored;
+  for (const auto& p : pool) {
+    int d = edit_distance(token, p);
+    if (d <= 2 || starts_with(p, token) || starts_with(token, p)) scored.emplace_back(d, p);
+  }
+  std::sort(scored.begin(), scored.end());
+  std::string out;
+  for (std::size_t i = 0; i < scored.size() && i < 4; ++i) {
+    if (!out.empty()) out += ", ";
+    out += scored[i].second;
+  }
+  return out;
+}
+
+/* How many positional slots the usage string declares ("[dir]", "<url>", ...).
+   "[options]" is a placeholder for flags, never a positional. */
+int positional_slots(int cmd_index) {
+  const char* usage = gen::command_usage(cmd_index, 0);
+  if (usage == nullptr) return 0;
+  const std::vector<std::string> tokens = split(trim(std::string(usage)), ' ');
+  int n = 0;
+  for (const auto& t : tokens) {
+    if (t.empty() || t == "[options]" || t == "[<options>]") continue;
+    if (t[0] == '<') { ++n; continue; }
+    if (t[0] == '[' && t.find('<') == std::string::npos) { ++n; continue; }
+    if (t[0] == '[' && t[1] != '-' ) { ++n; continue; }
+  }
+  return n;
+}
+
+bool looks_like_flag(const std::string& a) {
+  if (a.size() < 2 || a[0] != '-') return false;
+  if (a[1] >= '0' && a[1] <= '9') return false;
+  return true;
+}
+
+}  // namespace
+
 const CmdEntry kCommands[] = {
     {"help", cmd_help},
     {"version", cmd_version},
@@ -2460,11 +2545,53 @@ int dispatch(App& app, const std::vector<std::string>& args) {
     }
   }
   for (const auto& entry : kCommands) {
-    if (name == entry.name) return entry.fn(app, sub);
+    if (name != entry.name) continue;
+    const int gi = gen_index_of(name);
+    if (gi >= 0) {
+      const std::vector<std::string> flags = accepted_flags(gi);
+      int positionals = 0;
+      for (std::size_t i = 1; i < sub.size(); ++i) {
+        const std::string& a = sub[i];
+        if (!looks_like_flag(a)) {
+          ++positionals;
+          continue;
+        }
+        std::string base = a;
+        const std::size_t eq = base.find('=');
+        if (eq != std::string::npos) base = base.substr(0, eq);
+        bool known = false;
+        for (const auto& f : flags) {
+          if (f == base) { known = true; break; }
+        }
+        if (known) continue;
+        /* Unknown option: name the command, the offender and the near misses. */
+        std::string detail = suggest(base, flags);
+        Failure f;
+        f.code = 1003;
+        f.message = msgf2("cli.unknown_option", base, name);
+        if (!detail.empty()) f.message += " " + msgf("cli.suggest", detail);
+        throw f;
+      }
+      const int slots = positional_slots(gi);
+      if (positionals > slots) {
+        Failure f;
+        f.code = 1003;
+        f.message = msgf2("cli.too_many_args", std::to_string(positionals), name);
+        f.detail = gen::command_usage(gi, 0) ? gen::command_usage(gi, 0) : "";
+        throw f;
+      }
+    }
+    return entry.fn(app, sub);
   }
   Failure f;
   f.code = 1002;
   f.message = std::string(msg("cli.no_command")) + ": " + name;
+  {
+    std::vector<std::string> names;
+    for (const auto& entry : kCommands) names.emplace_back(entry.name);
+    const std::string hint = suggest(name, names);
+    if (!hint.empty()) f.message += " " + msgf("cli.suggest", hint);
+  }
   throw f;
 }
 

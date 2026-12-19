@@ -8,6 +8,9 @@ Rows are (key, en, zh_cn). Keep keys stable: they are referenced by kernel code.
 
 MSG = [
     # ---- connection -------------------------------------------------------
+    ("cli.suggest", "Did you mean: %1", "你可能想用：%1"),
+    ("cli.too_many_args", "Too many arguments for %2 (got %1)", "%2 的参数太多（收到 %1 个）"),
+    ("cli.unknown_option", "Unknown option %1 for %2", "%2 不支持选项 %1"),
     ("conn.connecting", "Connecting to remote", "正在连接远程"),
     ("conn.connected", "Connected", "已连接"),
     ("conn.disconnected", "Disconnected", "已断开"),

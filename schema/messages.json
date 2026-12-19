@@ -1670,6 +1670,24 @@
    "zh-cn": "已激活 %1（%2，分支 %3）",
    "tr-cn": "已激活 %1（%2，分支 %3）",
    "am-en": "Activated %1 at %2 (branch %3)"
+  },
+  "cli.unknown_option": {
+   "en": "Unknown option %1 for %2",
+   "zh-cn": "%2 不支持选项 %1",
+   "tr-cn": "%2 不支援選項 %1",
+   "am-en": "Unknown option %1 for %2"
+  },
+  "cli.too_many_args": {
+   "en": "Too many arguments for %2 (got %1)",
+   "zh-cn": "%2 的参数太多（收到 %1 个）",
+   "tr-cn": "%2 的參數太多（收到 %1 個）",
+   "am-en": "Too many arguments for %2 (got %1)"
+  },
+  "cli.suggest": {
+   "en": "Did you mean: %1",
+   "zh-cn": "你可能想用：%1",
+   "tr-cn": "你可能想用：%1",
+   "am-en": "Did you mean: %1"
   }
  }
 }

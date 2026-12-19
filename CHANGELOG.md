@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0 — 2026-12-19
+
+### Strict arguments
+- The dispatcher validates arguments against the schema before a handler runs:
+  unknown options fail with `Unknown option <flag> for <command> Did you mean: …`
+  (edit-distance near misses from that command's options and the global ones),
+  extra positionals fail with `Too many arguments for <command> (got N)` plus
+  the usage line, and an unknown command suggests the closest command name.
+- Optional arguments keep their silent defaults (`inv active` binds the current
+  directory, `-branch` defaults to `/`); nothing extra is printed.
+- `tests/active.js` asserts the three rejections alongside the prompt flow.
+
 ## 0.10.0 — 2026-12-19
 
 ### Prompt integration
