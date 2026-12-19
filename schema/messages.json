@@ -1341,6 +1341,42 @@
    "tr-cn": "沒有名為 %1 的標籤",
    "am-en": "No tag named %1"
   },
+  "ignore.added": {
+   "en": "Ignoring %1",
+   "zh-cn": "已忽略 %1",
+   "tr-cn": "已忽略 %1",
+   "am-en": "Ignoring %1"
+  },
+  "ignore.exists": {
+   "en": "%1 is already ignored",
+   "zh-cn": "%1 已在忽略列表中",
+   "tr-cn": "%1 已在忽略列表中",
+   "am-en": "%1 is already ignored"
+  },
+  "ignore.removed": {
+   "en": "No longer ignoring %1",
+   "zh-cn": "已取消忽略 %1",
+   "tr-cn": "已取消忽略 %1",
+   "am-en": "No longer ignoring %1"
+  },
+  "ignore.missing": {
+   "en": "No rule matching %1",
+   "zh-cn": "没有匹配 %1 的规则",
+   "tr-cn": "沒有符合 %1 的規則",
+   "am-en": "No rule matching %1"
+  },
+  "ignore.none": {
+   "en": "No ignore rules (.invignore is empty)",
+   "zh-cn": "没有忽略规则（.invignore 为空）",
+   "tr-cn": "沒有忽略規則（.invignore 為空）",
+   "am-en": "No ignore rules (.invignore is empty)"
+  },
+  "ignore.cleared": {
+   "en": "Cleared every ignore rule",
+   "zh-cn": "已清空全部忽略规则",
+   "tr-cn": "已清空全部忽略規則",
+   "am-en": "Cleared every ignore rule"
+  },
   "tag.none": {
    "en": "No tags on %1",
    "zh-cn": "%1 上没有标签",

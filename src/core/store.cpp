@@ -16,6 +16,7 @@
 
 #include "vanadium/core.h"
 #include "vanadium/crypto.h"
+#include "vanadium/gen.h"
 #include "vanadium/i18n.h"
 #include "vanadium/ui.h"
 
@@ -34,6 +35,77 @@ constexpr const char* kHistoryFile = "history.jsonl";
 constexpr const char* kHeadFile = "head.json";
 constexpr u32 kObjectMagic = 0x315A5649u; /* "IVZ1" little endian */
 constexpr u32 kObjectMagicRaw = 0x305A5649u; /* "IVZ0" little endian: stored raw */
+
+/* ".invignore": one glob per line, "!" re-includes, "#" comments. A pattern
+   without a slash matches any path segment (so "build" covers "src/build");
+   one with a slash matches the whole relative path; a trailing slash means
+   directories only. */
+struct IgnoreRules {
+  std::vector<std::string> patterns;
+  bool empty() const { return patterns.empty(); }
+};
+
+IgnoreRules load_invignore(const std::string& base) {
+  IgnoreRules rules;
+  std::string text;
+  if (!fs::read_file_opt(fs::join(base, ".invignore"), text)) return rules;
+  std::size_t start = 0;
+  while (start <= text.size()) {
+    std::size_t end = text.find('\n', start);
+    if (end == std::string::npos) end = text.size();
+    std::string line = text.substr(start, end - start);
+    start = end + 1;
+    while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t'))
+      line.pop_back();
+    std::size_t lead = 0;
+    while (lead < line.size() && (line[lead] == ' ' || line[lead] == '\t')) ++lead;
+    line = line.substr(lead);
+    if (line.empty() || line[0] == '#') continue;
+    rules.patterns.push_back(line);
+  }
+  return rules;
+}
+
+bool invignore_hit(const IgnoreRules& rules, const std::string& rel, bool dir) {
+  if (rules.empty() || rel.empty()) return false;
+  bool ignored = false;
+  for (const auto& raw : rules.patterns) {
+    bool negate = false;
+    std::string pat = raw;
+    if (!pat.empty() && pat[0] == '!') {
+      negate = true;
+      pat = pat.substr(1);
+    }
+    if (pat.empty()) continue;
+    const bool dir_only = pat.back() == '/';
+    if (dir_only) pat.pop_back();
+    if (pat.empty()) continue;
+    if (dir_only && !dir) continue;
+    bool hit = false;
+    if (pat.find('/') != std::string::npos) {
+      const std::string bare = pat[0] == '/' ? pat.substr(1) : pat;
+      hit = gen::glob_match(bare, rel);
+    } else {
+      /* Any segment of the path, so a directory pattern also covers its
+         files ("build" hides "build/x.o"). */
+      std::size_t pos = 0;
+      while (pos <= rel.size()) {
+        std::size_t slash = rel.find('/', pos);
+        if (slash == std::string::npos) slash = rel.size();
+        const std::string seg = rel.substr(pos, slash - pos);
+        if (!seg.empty() && gen::glob_match(pat, seg)) {
+          hit = true;
+          break;
+        }
+        if (slash == rel.size()) break;
+        pos = slash + 1;
+      }
+    }
+    if (!hit) continue;
+    ignored = !negate;
+  }
+  return ignored;
+}
 
 std::string canonical_branch(const std::string& raw) {
   std::string s = trim(raw);
@@ -722,6 +794,17 @@ std::vector<Entry> Archive::committed_tree(const std::string& base,
      slice knows, or they would flatten onto the wrong branch. */
   std::vector<Entry> disk;
   scan_disk_entries(base, std::string(), disk);
+  /* The baseline must hide the same paths the working scan hides, or an
+     ignored folder shows up as deleted on every status. */
+  const IgnoreRules baseline_ignores = load_invignore(base);
+  if (!baseline_ignores.empty()) {
+    std::vector<Entry> kept;
+    kept.reserve(disk.size());
+    for (const auto& e : disk) {
+      if (!invignore_hit(baseline_ignores, e.path, e.dir)) kept.push_back(e);
+    }
+    disk.swap(kept);
+  }
   std::map<std::string, int> dir_depth;  /* rel path -> depth of owning slice */
   std::set<std::string> known_dirs;
   dir_depth[std::string()] = -1;         /* the base itself always owns */
@@ -999,6 +1082,7 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
   std::vector<Entry> out;
   std::vector<std::string> stack;
   const std::string base = root.empty() ? std::string() : fs::absolute(root);
+  const IgnoreRules ignores = load_invignore(base);
   stack.push_back(base);
   while (!stack.empty()) {
     const std::string dir = stack.back();
@@ -1019,6 +1103,7 @@ std::vector<Entry> Archive::scan_working_tree(const std::string& root,
       while (!rel.empty() && (rel.front() == '/' || rel.front() == '\\')) rel.erase(rel.begin());
       std::replace(rel.begin(), rel.end(), '\\', '/');
       if (rel.empty()) continue;
+      if (invignore_hit(ignores, rel, fs::is_dir(full))) continue;
       if (fs::is_dir(full)) {
         Entry e;
         e.path = rel;

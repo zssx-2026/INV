@@ -714,6 +714,38 @@
    ]
   },
   {
+   "name": "ignore",
+   "args": "[pattern]",
+   "summary": {
+    "en": "List, add or delete .invignore rules that status, diff and add skip",
+    "zh-cn": "列出、添加或删除 .invignore 忽略规则（status/diff/add 会跳过）",
+    "tr-cn": "列出、新增或刪除 .invignore 忽略規則（status/diff/add 會跳過）",
+    "am-en": "List, add or delete .invignore rules that status, diff and add skip"
+   },
+   "options": [
+    {
+     "flag": "-d",
+     "arg": "<pattern>",
+     "summary": {
+      "en": "Delete one rule",
+      "zh-cn": "删除一条规则",
+      "tr-cn": "刪除一條規則",
+      "am-en": "Delete one rule"
+     }
+    },
+    {
+     "flag": "-clear",
+     "arg": "",
+     "summary": {
+      "en": "Delete every rule",
+      "zh-cn": "清空全部规则",
+      "tr-cn": "清空全部規則",
+      "am-en": "Delete every rule"
+     }
+    }
+   ]
+  },
+  {
    "name": "rm",
    "args": "<branch>",
    "summary": {

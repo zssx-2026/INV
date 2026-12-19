@@ -60,6 +60,19 @@ inv tag -d v1.0                                   # delete it
 inv log -oneline -tags                            # show tags next to snapshots
 ```
 
+## Ignoring files
+
+```powershell
+inv ignore build        # add a rule (any path segment named "build")
+inv ignore *.log        # globs work
+inv ignore !kept.log    # re-include one path
+inv ignore -d *.log     # delete a rule
+inv ignore              # list the rules (.invignore at the archive root)
+```
+
+`status`, `diff` and `add`/`reg` skip ignored paths, and an ignored folder never
+shows up as deleted.
+
 `inv export` reads the branch the environment is bound to (then
 `/<archive name>`, then `/`) and never moves the branch head; `inv rb` is the
 in-place variant that does.

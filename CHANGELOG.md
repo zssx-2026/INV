@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0 — 2026-12-19
+
+### Ignore rules
+- `.invignore` at the archive root keeps build output, caches and secrets out of
+  snapshots. `status`, `diff`, `add`/`reg` and the commit baseline all honour it,
+  so an ignored folder no longer shows up as deleted.
+- Patterns are globs: a bare name matches any path segment (`build` hides
+  `src/build`), `*`/`?` work as usual, a pattern with a slash matches the whole
+  relative path, a trailing slash means directories only, and `!` re-includes a
+  path (a pruned folder stays pruned, as in git).
+- `inv ignore` lists the rules, `inv ignore <pattern>` adds one, `-d <pattern>`
+  deletes one and `-clear` empties the file.
+
 ## 0.14.0 — 2026-12-19
 
 ### Tags
