@@ -1,0 +1,172 @@
+# Changelog
+
+## 0.16.0 — 2026-12-19
+
+### Documentation
+- `docs/` is now a real manual: architecture, byte-level archive format,
+  `.invignore` semantics, operations and troubleshooting, plus generated
+  references for commands, messages, error codes, HTTP tables and protocol
+  codecs (`tools/docs/gen_docs.mjs`).
+- `docs/selftest.md` lists every generated self-test vector with its result.
+
+### Self-test
+- `inv self-test -export <file>` writes the whole vector table as Markdown, so
+  the published numbers are the numbers the binary runs.
+
+## 0.15.0 — 2026-12-19
+
+### Ignore rules
+- `.invignore` at the archive root keeps build output, caches and secrets out of
+  snapshots. `status`, `diff`, `add`/`reg` and the commit baseline all honour it,
+  so an ignored folder no longer shows up as deleted.
+- Patterns are globs: a bare name matches any path segment (`build` hides
+  `src/build`), `*`/`?` work as usual, a pattern with a slash matches the whole
+  relative path, a trailing slash means directories only, and `!` re-includes a
+  path (a pruned folder stays pruned, as in git).
+- `inv ignore` lists the rules, `inv ignore <pattern>` adds one, `-d <pattern>`
+  deletes one and `-clear` empties the file.
+
+## 0.14.0 — 2026-12-19
+
+### Tags
+- `inv tag <name> [@seq]` labels a snapshot (the branch head when no sequence is
+  given), `inv tag` lists the tags of the current branch and `inv tag -d <name>`
+  deletes one. Re-pointing an existing tag needs `-force`, so a tag keeps meaning
+  the snapshot it was created for. Tags live in `.inv/meta.json` under `tags`
+  and survive compaction, gc and reopening the archive.
+
+### History
+- `inv log -tags` prefixes every snapshot with the tags pointing at it.
+
+### Export
+- `inv export -tar` writes an uncompressed ustar archive instead of a
+  directory (`<archive>@<seq>.tar` by default), readable by bsdtar/7-Zip/GNU tar;
+  `-force` overwrites an existing tar.
+
+## 0.13.0 — 2026-12-19
+
+### Export
+- `inv export <seq> [dir]` writes a snapshot's tree into a directory without
+  moving the branch head (the rollback without the rollback): the branch
+  defaults to the active environment, then `/<archive name>`, then `/`, and the
+  target defaults to `<archive>@<seq>` under the current directory. A directory
+  that already holds files needs `-force`; a missing snapshot fails with the
+  usual `store.no_snapshot` error.
+
+### History filters
+- `inv log -since <@seq|date>`, `-until <@seq|date>` and `-grep <text>` narrow
+  the listing; a bare date covers the whole day, so `-until 2026-12-19` keeps
+  that day's snapshots.
+
+### Identity
+- `inv whoami` prints the Infinity account this machine is signed in as (host,
+  account, sign-in date and age) and exits 1 when signed out; `-all` lists every
+  stored host and `-json` emits `{signed_in, host, accounts:[…]}`.
+
+## 0.12.0 — 2026-12-19
+
+### Credentials
+- `inv login -status` warns when a stored credential is 30 days or older
+  (`Credential for <host> is N days old; run inv login -force to renew`), using
+  the new `parse_iso()` helper.
+
+### Arguments
+- Option values are no longer counted as positionals, so `inv login -page ologin
+  <url>` validates cleanly while `inv login <a> <b>` still fails.
+
+## 0.11.0 — 2026-12-19
+
+### Strict arguments
+- The dispatcher validates arguments against the schema before a handler runs:
+  unknown options fail with `Unknown option <flag> for <command> Did you mean: …`
+  (edit-distance near misses from that command's options and the global ones),
+  extra positionals fail with `Too many arguments for <command> (got N)` plus
+  the usage line, and an unknown command suggests the closest command name.
+- Optional arguments keep their silent defaults (`inv active` binds the current
+  directory, `-branch` defaults to `/`); nothing extra is printed.
+- `tests/active.js` asserts the three rejections alongside the prompt flow.
+
+## 0.10.0 — 2026-12-19
+
+### Prompt integration
+- `inv prompt` prints the prefix for the active environment (`[<name>] `, empty
+  when nothing is active) so a shell prompt can concatenate it; `-branch` adds
+  the branch (`[<name>:/dev] `).
+- `inv shell-init <powershell|bash|cmd>` prints the matching hook: a PowerShell
+  `prompt` function, or `PS1`/`PROMPT_COMMAND` for bash and zsh. cmd.exe cannot
+  substitute a command into `PROMPT`, and the command says so.
+- Existing command output is untouched.
+
+## 0.9.0 — 2026-12-18
+
+### Environments
+- `inv active` is now a real command (it was implemented but never registered,
+  so the CLI answered `unknown command`). Bare `inv active` reports the bound
+  environment (`Active environment: <name> at <path> (branch /x)`) and exits 1
+  when none is set; `inv active <dir>` (or `-path`) binds an archive, with
+  `-branch` selecting the branch.
+- `inv clear` is registered too: it forgets the active environment.
+- Both are documented in `inv help`, `schema/commands.json` and the message
+  catalog (en / zh-cn / tr-cn / am-en).
+- `tests/active.js` covers activate → report → clear.
+
+## 0.8.0 — 2026-12-18
+
+### Sign-in visibility
+- `inv login -status` shows when each credential was saved
+  (`… as <user> — credential saved <iso>`).
+- `inv remote -json` emits the machine-readable view (`remotes` plus every
+  stored `sign_in` with host, user and save time) for scripts and dashboards.
+- Remote operations that need a token now name the host in the error
+  (`Login required for <host>. Run inv login`) instead of a generic hint.
+- `msgf3()` joins the formatting helpers so three-placeholder messages work.
+
+## 0.7.1 — 2026-12-18
+
+### Sign-in
+- `inv login -token -` reads the token from stdin, keeping it out of the shell
+  history and the process list; `INV_TOKEN` supplies it for unattended runs.
+- `inv login -logout -all` signs out of every stored host in one call.
+- Rejecting an explicitly requested but empty token (stdin empty and `INV_TOKEN`
+  unset) with a clear message instead of silently opening the browser.
+
+### Tests
+- `tests/login-cred.js` covers the stdin token, the `INV_TOKEN` fallback and
+  `-logout -all`, alongside the existing status/logout/force/page cases.
+
+## 0.7.0 — 2026-12-18
+
+Infinity account sign-in is the headline: `inv login` now authorizes against the
+maintained Infinity site in the browser and the credential is used by the whole
+remote stack.
+
+### Sign-in
+- `inv login` opens `https://infinity-studio-craft.github.io/login/oauth/` with a
+  loopback callback; the CLI waits for the approval redirect and stores the
+  credential for that host.
+- `inv login -status` lists every host with a stored credential (Infinity first)
+  and exits 1 only when nothing is signed in.
+- `inv login -logout` clears the Infinity credential; the entry is removed from
+  `credentials.json` rather than left as a null placeholder.
+- `inv login -page <oauth|ologin>` selects `/login/oauth/` (default) or `/login/`.
+- Re-running `inv login` with a credential present is a no-op that names the
+  current account; `-force` re-runs the browser authorization.
+- `inv remote` and `inv doctor` report the sign-in (`sign-in <host> as <user>`,
+  or `not signed in`).
+- `inv login` and its status text are localized (en / zh-cn / tr-cn / am-en).
+
+### CLI
+- `-help` / `-h` / `--help` no longer run the command: `dispatch()` intercepts
+  them for every command and prints that command's usage (`inv login -help`
+  used to start a real sign-in, `inv clone -help` used to clone).
+- Unknown `-page` values are rejected with exit code 2.
+
+### Tests
+- `tests/login-e2e.js`: stub Infinity page → loopback approval → credential file.
+- `tests/login-cred.js`: `-status` exit codes, `-logout` clearing, `inv remote`
+  and `inv doctor` sign-in rows, `-page` handling, and the idempotent re-login.
+
+## 0.6.9
+
+- Remote uploads over the native transport (winsock2 + schannel), installer and
+  acceptance gate hardening.

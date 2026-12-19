@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.0 — 2026-12-19
+
+### Documentation
+- `docs/` is now a real manual: architecture, byte-level archive format,
+  `.invignore` semantics, operations and troubleshooting, plus generated
+  references for commands, messages, error codes, HTTP tables and protocol
+  codecs (`tools/docs/gen_docs.mjs`).
+- `docs/selftest.md` lists every generated self-test vector with its result.
+
+### Self-test
+- `inv self-test -export <file>` writes the whole vector table as Markdown, so
+  the published numbers are the numbers the binary runs.
+
 ## 0.15.0 — 2026-12-19
 
 ### Ignore rules

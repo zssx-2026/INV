@@ -1291,7 +1291,18 @@
     "tr-cn": "運行生成的內核自檢向量",
     "am-en": "Run the generated kernel self-test vectors"
    },
-   "options": []
+   "options": [
+    {
+     "flag": "-export",
+     "arg": "<file>",
+     "summary": {
+      "en": "Write every generated vector to a Markdown table",
+      "zh-cn": "把全部生成的向量写成 Markdown 表格",
+      "tr-cn": "把全部產生的向量寫成 Markdown 表格",
+      "am-en": "Write every generated vector to a Markdown table"
+     }
+    }
+   ]
   },
   {
    "name": "bench",

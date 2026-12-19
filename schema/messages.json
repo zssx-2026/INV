@@ -1491,6 +1491,12 @@
    "tr-cn": "報告已寫入 %1",
    "am-en": "Report written to %1"
   },
+  "selftest.exported": {
+   "en": "Wrote %2 vectors to %1",
+   "zh-cn": "已把 %2 条向量写入 %1",
+   "tr-cn": "已把 %2 條向量寫入 %1",
+   "am-en": "Wrote %2 vectors to %1"
+  },
   "selftest.summary": {
    "en": "%1 tests, %2 failed",
    "zh-cn": "%1 项测试，%2 项失败",
