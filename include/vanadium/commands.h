@@ -56,6 +56,7 @@ int cmd_list(App&, const std::vector<std::string>&);
 int cmd_search(App&, const std::vector<std::string>&);
 int cmd_rb(App&, const std::vector<std::string>&);
 int cmd_export(App&, const std::vector<std::string>&);
+int cmd_tag(App&, const std::vector<std::string>&);
 int cmd_rm(App&, const std::vector<std::string>&);
 int cmd_clone(App&, const std::vector<std::string>&);
 int cmd_fork(App&, const std::vector<std::string>&);

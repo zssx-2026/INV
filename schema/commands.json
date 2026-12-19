@@ -323,6 +323,16 @@
       "tr-cn": "只列出說明中包含該文本的快照",
       "am-en": "Only snapshots whose message contains the text"
      }
+    },
+    {
+     "flag": "-tags",
+     "arg": "",
+     "summary": {
+      "en": "Show the tags pointing at each snapshot",
+      "zh-cn": "显示指向各快照的标签",
+      "tr-cn": "顯示指向各快照的標籤",
+      "am-en": "Show the tags pointing at each snapshot"
+     }
     }
    ]
   },
@@ -647,6 +657,58 @@
       "zh-cn": "写入已有文件的目录",
       "tr-cn": "寫入已有檔案的目錄",
       "am-en": "Write into a directory that already has files"
+     }
+    },
+    {
+     "flag": "-tar",
+     "arg": "",
+     "summary": {
+      "en": "Write an uncompressed tar archive instead of a directory",
+      "zh-cn": "写出未压缩的 tar 归档而不是目录",
+      "tr-cn": "寫出未壓縮的 tar 歸檔而不是目錄",
+      "am-en": "Write an uncompressed tar archive instead of a directory"
+     }
+    }
+   ]
+  },
+  {
+   "name": "tag",
+   "args": "[name] [seq]",
+   "summary": {
+    "en": "List, create or delete snapshot tags",
+    "zh-cn": "列出、创建或删除快照标签",
+    "tr-cn": "列出、建立或刪除快照標籤",
+    "am-en": "List, create or delete snapshot tags"
+   },
+   "options": [
+    {
+     "flag": "-d",
+     "arg": "<name>",
+     "summary": {
+      "en": "Delete the tag",
+      "zh-cn": "删除该标签",
+      "tr-cn": "刪除該標籤",
+      "am-en": "Delete the tag"
+     }
+    },
+    {
+     "flag": "-branch",
+     "arg": "<name>",
+     "summary": {
+      "en": "Branch the tag belongs to, defaults to the current one",
+      "zh-cn": "标签所属分支，默认为当前分支",
+      "tr-cn": "標籤所屬分支，默認為當前分支",
+      "am-en": "Branch the tag belongs to, defaults to the current one"
+     }
+    },
+    {
+     "flag": "-force",
+     "arg": "",
+     "summary": {
+      "en": "Move an existing tag to another snapshot",
+      "zh-cn": "把已有标签移动到别的快照",
+      "tr-cn": "把已有標籤移動到別的快照",
+      "am-en": "Move an existing tag to another snapshot"
      }
     }
    ]

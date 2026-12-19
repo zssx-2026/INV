@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.0 — 2026-12-19
+
+### Tags
+- `inv tag <name> [@seq]` labels a snapshot (the branch head when no sequence is
+  given), `inv tag` lists the tags of the current branch and `inv tag -d <name>`
+  deletes one. Re-pointing an existing tag needs `-force`, so a tag keeps meaning
+  the snapshot it was created for. Tags live in `.inv/meta.json` under `tags`
+  and survive compaction, gc and reopening the archive.
+
+### History
+- `inv log -tags` prefixes every snapshot with the tags pointing at it.
+
+### Export
+- `inv export -tar` writes an uncompressed ustar archive instead of a
+  directory (`<archive>@<seq>.tar` by default), readable by bsdtar/7-Zip/GNU tar;
+  `-force` overwrites an existing tar.
+
 ## 0.13.0 — 2026-12-19
 
 ### Export

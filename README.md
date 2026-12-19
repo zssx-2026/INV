@@ -51,6 +51,13 @@ inv log -since @12 -grep "release"                # sequence / message filter
 inv log -since 2026-12-19 -until 2026-12-20       # a bare date covers the day
 inv export @12 ../snapshots/repo-12               # write a snapshot to a directory
 inv export @12 -force                             # into a directory that has files
+inv export @12 release-12.tar -tar                # one ustar file instead
+
+inv tag v1.0 @12                                  # label a snapshot
+inv tag                                           # list the branch's tags
+inv tag mine -force @13                           # move an existing tag
+inv tag -d v1.0                                   # delete it
+inv log -oneline -tags                            # show tags next to snapshots
 ```
 
 `inv export` reads the branch the environment is bound to (then

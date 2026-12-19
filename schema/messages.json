@@ -1317,6 +1317,36 @@
    "tr-cn": "%1 目錄已有檔案，加 -force 才能寫入",
    "am-en": "%1 already has files; pass -force to write into it"
   },
+  "tag.created": {
+   "en": "Tagged %1 at %2@%3",
+   "zh-cn": "已给 %2@%3 打标签 %1",
+   "tr-cn": "已給 %2@%3 打標籤 %1",
+   "am-en": "Tagged %1 at %2@%3"
+  },
+  "tag.exists": {
+   "en": "Tag %1 already points at %2@%3 (use -force to move it)",
+   "zh-cn": "标签 %1 已指向 %2@%3（用 -force 才能移动）",
+   "tr-cn": "標籤 %1 已指向 %2@%3（用 -force 才能移動）",
+   "am-en": "Tag %1 already points at %2@%3 (use -force to move it)"
+  },
+  "tag.deleted": {
+   "en": "Deleted tag %1",
+   "zh-cn": "已删除标签 %1",
+   "tr-cn": "已刪除標籤 %1",
+   "am-en": "Deleted tag %1"
+  },
+  "tag.missing": {
+   "en": "No tag named %1",
+   "zh-cn": "没有名为 %1 的标签",
+   "tr-cn": "沒有名為 %1 的標籤",
+   "am-en": "No tag named %1"
+  },
+  "tag.none": {
+   "en": "No tags on %1",
+   "zh-cn": "%1 上没有标签",
+   "tr-cn": "%1 上沒有標籤",
+   "am-en": "No tags on %1"
+  },
   "export.done": {
    "en": "Exported to %1 in %2",
    "zh-cn": "已导出到 %1，用时 %2",

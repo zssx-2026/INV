@@ -41,6 +41,13 @@ struct Snapshot {
         upgraded to the current writer when their layout version is older. */
 constexpr int kLayoutCurrent = 2;
 
+/* A tag names one snapshot of one branch ("inv tag v1 @3"). Tags live in
+   meta.json under "tags" and survive compaction and gc. */
+struct TagRef {
+  std::string branch;
+  i64 seq = 0;
+};
+
 struct BranchInfo {
   std::string id;
   std::string path;      /* canonical: /branches/a/b */
@@ -141,6 +148,16 @@ class Archive {
                                        std::vector<std::string>* deleted,
                                        std::set<std::string>* added = nullptr);
 
+  /* Tags */
+  std::map<std::string, TagRef> tags() const { return tags_; }
+  std::optional<TagRef> tag(const std::string& name) const;
+  /* Create or move a tag; returns false when it already points elsewhere and
+     move is false. */
+  bool set_tag(const std::string& name, const std::string& branch, i64 seq, bool move);
+  bool remove_tag(const std::string& name);
+  /* Names pointing at one snapshot, sorted, for "inv log -tags". */
+  std::vector<std::string> tags_at(const std::string& branch, i64 seq) const;
+
   void save_meta();
   void reload();
 
@@ -165,6 +182,7 @@ class Archive {
      per branch; together they form the diff baseline (see committed_tree). */
   std::map<std::string, std::string> commit_dirs_;
   std::map<std::string, std::vector<Entry>> cached_entries_;
+  std::map<std::string, TagRef> tags_;
   static bool same_dir(const std::string& a, const std::string& b);
   static std::string rel_under(const std::string& base, const std::string& dir);
   std::vector<Entry> committed_tree(const std::string& base, const std::string& base_branch,

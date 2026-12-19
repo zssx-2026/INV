@@ -460,6 +460,17 @@ Archive Archive::open(const std::string& root) {
     root_branch.system = true;
     a.branches_.push_back(root_branch);
   }
+  if (doc.contains("tags") && doc["tags"].is_object()) {
+    const Json& tags = doc["tags"];
+    for (const auto& name : tags.keys()) {
+      const Json& e = tags[name];
+      if (!e.is_object()) continue;
+      TagRef ref;
+      if (e.contains("branch")) ref.branch = e["branch"].as_string();
+      if (e.contains("seq")) ref.seq = e["seq"].as_int();
+      if (!ref.branch.empty() && ref.seq > 0) a.tags_[name] = ref;
+    }
+  }
   for (const auto& b : a.branches_) fs::mkdirs(a.branch_dir(b.id));
   fs::mkdirs(fs::join(data_dir, kObjectsDir));
   return a;
@@ -1116,6 +1127,45 @@ void Archive::set_type(ArchiveType t) {
   save_meta();
 }
 
+std::optional<TagRef> Archive::tag(const std::string& name) const {
+  auto it = tags_.find(name);
+  if (it == tags_.end()) return std::nullopt;
+  return it->second;
+}
+
+bool Archive::set_tag(const std::string& name, const std::string& branch, i64 seq, bool move) {
+  if (name.empty() || seq <= 0) return false;
+  auto it = tags_.find(name);
+  if (it != tags_.end()) {
+    if (it->second.branch == canonical_branch(branch) && it->second.seq == seq) return true;
+    if (!move) return false;
+  }
+  TagRef ref;
+  ref.branch = canonical_branch(branch);
+  ref.seq = seq;
+  tags_[name] = ref;
+  save_meta();
+  return true;
+}
+
+bool Archive::remove_tag(const std::string& name) {
+  auto it = tags_.find(name);
+  if (it == tags_.end()) return false;
+  tags_.erase(it);
+  save_meta();
+  return true;
+}
+
+std::vector<std::string> Archive::tags_at(const std::string& branch, i64 seq) const {
+  std::vector<std::string> out;
+  const std::string want = canonical_branch(branch);
+  for (const auto& kv : tags_) {
+    if (kv.second.seq == seq && kv.second.branch == want) out.push_back(kv.first);
+  }
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
 void Archive::save_meta() {
   Json doc = Json::object();
   doc.set("version", Json(kLayoutCurrent));
@@ -1126,6 +1176,16 @@ void Archive::save_meta() {
   Json arr = Json::array();
   for (const auto& b : branches_) arr.push(branch_to_json(b));
   doc.set("branches", arr);
+  if (!tags_.empty()) {
+    Json tags = Json::object();
+    for (const auto& kv : tags_) {
+      Json e = Json::object();
+      e.set("branch", Json(kv.second.branch));
+      e.set("seq", Json(kv.second.seq));
+      tags.set(kv.first, e);
+    }
+    doc.set("tags", tags);
+  }
   if (extra_.is_object() && extra_.size() > 0) {
     for (const auto& key : extra_.keys()) doc.set(key, extra_[key]);
   }
@@ -1140,6 +1200,7 @@ void Archive::reload() {
   archive_id_ = fresh.archive_id_;
   created_ms_ = fresh.created_ms_;
   branches_ = fresh.branches_;
+  tags_ = fresh.tags_;
   objects_ = ObjectStore(data_root());
 }
 
