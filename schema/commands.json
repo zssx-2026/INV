@@ -165,6 +165,16 @@
       "tr-cn": "每行只打印一個變更路徑",
       "am-en": "Print one changed path per line"
      }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the change set as JSON",
+      "zh-cn": "以 JSON 输出变更集",
+      "tr-cn": "以 JSON 輸出變更集",
+      "am-en": "Print the change set as JSON"
+     }
     }
    ]
   },
@@ -709,6 +719,38 @@
       "zh-cn": "把已有标签移动到别的快照",
       "tr-cn": "把已有標籤移動到別的快照",
       "am-en": "Move an existing tag to another snapshot"
+     }
+    }
+   ]
+  },
+  {
+   "name": "snapshot",
+   "args": "[path]",
+   "summary": {
+    "en": "Commit the working tree as a snapshot with a message",
+    "zh-cn": "把工作树提交为一个带说明的快照",
+    "tr-cn": "把工作樹提交為一個帶說明的快照",
+    "am-en": "Commit the working tree as a snapshot with a message"
+   },
+   "options": [
+    {
+     "flag": "-m",
+     "arg": "<text>",
+     "summary": {
+      "en": "Snapshot message (alias -message)",
+      "zh-cn": "快照说明（别名 -message）",
+      "tr-cn": "快照說明（別名 -message）",
+      "am-en": "Snapshot message (alias -message)"
+     }
+    },
+    {
+     "flag": "-branch",
+     "arg": "<name>",
+     "summary": {
+      "en": "Branch to commit to, defaults to the registered one",
+      "zh-cn": "提交到的分支，默认为已注册分支",
+      "tr-cn": "提交到的分支，默認為已註冊分支",
+      "am-en": "Branch to commit to, defaults to the registered one"
      }
     }
    ]

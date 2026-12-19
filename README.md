@@ -52,6 +52,11 @@ store via `-token`. `inv login -h`-style help lists the options.
 ## Snapshots
 
 ```powershell
+inv snapshot -m "release candidate"   # commit the working tree with a message
+inv status -json                     # the change set as one JSON object
+```
+
+```powershell
 inv log -oneline                                  # newest first
 inv log -since @12 -grep "release"                # sequence / message filter
 inv log -since 2026-12-19 -until 2026-12-20       # a bare date covers the day

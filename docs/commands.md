@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 45
+- Commands: 46
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -31,6 +31,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`rb`](#rb) | `<path> <seq>` | Roll the working tree back to an earlier snapshot |
 | [`export`](#export) | `<seq> [dir]` | Write a snapshot out to a directory without touching the working tree |
 | [`tag`](#tag) | `[name] [seq]` | List, create or delete snapshot tags |
+| [`snapshot`](#snapshot) | `[path]` | Commit the working tree as a snapshot with a message |
 | [`ignore`](#ignore) | `[pattern]` | List, add or delete .invignore rules that status, diff and add skip |
 | [`rm`](#rm) | `<branch>` | Delete a branch from the archive |
 | [`active`](#active) | `[dir]` | Select the environment (archive) this shell works in |
@@ -194,12 +195,14 @@ inv status [path]
 | Flag | Argument | English | 简体中文 |
 | --- | --- | --- | --- |
 | `-short` | — | Print one changed path per line | 每行只打印一个变更路径 |
+| `-json` | — | Print the change set as JSON | 以 JSON 输出变更集 |
 
 ```text
 $ inv status -help
 status - Show working tree changes against the current snapshot
 usage: inv status [path] [options]
   -short                Print one changed path per line
+  -json                 Print the change set as JSON
 ```
 
 ---
@@ -631,6 +634,36 @@ usage: inv tag [name] [seq] [options]
   -d <name>             Delete the tag
   -branch <name>        Branch the tag belongs to, defaults to the current one
   -force                Move an existing tag to another snapshot
+```
+
+---
+
+## snapshot
+
+```text
+inv snapshot [path]
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Commit the working tree as a snapshot with a message |
+| 简体中文 | 把工作树提交为一个带说明的快照 |
+| 繁體中文 | 把工作樹提交為一個帶說明的快照 |
+| English (US) | Commit the working tree as a snapshot with a message |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-m` | <text> | Snapshot message (alias -message) | 快照说明（别名 -message） |
+| `-branch` | <name> | Branch to commit to, defaults to the registered one | 提交到的分支，默认为已注册分支 |
+
+```text
+$ inv snapshot -help
+snapshot - Commit the working tree as a snapshot with a message
+usage: inv snapshot [path] [options]
+  -m <text>             Snapshot message (alias -message)
+  -branch <name>        Branch to commit to, defaults to the registered one
 ```
 
 ---
@@ -1131,12 +1164,17 @@ inv self-test [filter]
 | 繁體中文 | 運行生成的內核自檢向量 |
 | English (US) | Run the generated kernel self-test vectors |
 
-This command takes no options of its own (the global options still apply).
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-export` | <file> | Write every generated vector to a Markdown table | 把全部生成的向量写成 Markdown 表格 |
 
 ```text
 $ inv self-test -help
 self-test - Run the generated kernel self-test vectors
 usage: inv self-test [filter] [options]
+  -export <file>        Write every generated vector to a Markdown table
 ```
 
 ---
@@ -1311,12 +1349,19 @@ inv info
 | 繁體中文 | 展示當前版本的信息 |
 | English (US) | Show current version information |
 
-This command takes no options of its own (the global options still apply).
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-unicode` | <file> | Write the Unicode width and category table as Markdown | 把 Unicode 宽度与分类表写成 Markdown |
+| `-names` | <file> | Write every named BMP code point as Markdown | 把基本多文种平面全部有名字符写成 Markdown |
 
 ```text
 $ inv info -help
 info - Show current version information
 usage: inv info [options]
+  -unicode <file>       Write the Unicode width and category table as Markdown
+  -names <file>         Write every named BMP code point as Markdown
 ```
 
 ---

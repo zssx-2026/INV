@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 — 2026-12-19
+
+### Commits with a message
+- `inv snapshot [-m <text>] [path]` commits the working tree as a snapshot with
+  the message you choose (`-message` is an alias). It is the explicit commit
+  next to `inv add`, and it never prints the registration banner twice.
+
+### Scriptable status
+- `inv status -json` prints one object: `archive`, `root`, `branch`,
+  `head_seq`/`head_id`/`head_message`, and the `added`/`modified`/`deleted`
+  arrays (each entry with `path`, `size`, `sha`) plus `dirty`.
+
+### Web
+- The `/compare` page gained a commit form, backed by `POST /api/commit`; the
+  endpoint runs the same handler as the CLI, so browser commits and
+  `inv snapshot` produce identical archive state.
+- `node tests/snapshot-web.js` covers all three (clean and dirty JSON, the
+  message in `inv log`, the web commit reaching the archive).
+
 ## 1.0.0 — 2026-12-19
 
 Version 1.0 is the first release with a stability promise: the command surface,

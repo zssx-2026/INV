@@ -454,6 +454,15 @@ std::string page_compare(Archive& a, const std::string& branch_path) {
   if (changed.empty() && deleted.empty())
     inner += "<tr><td class=\"muted\">Working tree matches the head snapshot.</td><td></td><td></td></tr>";
   inner += "</table>";
+  inner += "<h2 style=\"margin-top:18px\">Commit from the browser</h2>";
+  inner += "<p><input id=\"msg\" placeholder=\"Snapshot message\" size=\"60\"> ";
+  inner += "<button class=\"btn\" onclick=\"doCommit()\">Commit</button></p>";
+  inner += "<script>"
+           "async function doCommit(){const m=document.getElementById('msg').value.trim();"
+           "const r=await fetch('/api/commit',{method:'POST',headers:{'Content-Type':'application/json'},"
+           "body:JSON.stringify({message:m})});const j=await r.json();"
+           "if(j.ok){location.href='/history'}else{alert(j.error||'commit failed')}}"
+           "</script>";
   inner += "<p class=\"muted\" style=\"margin-top:12px\">Commit with "
            "<code>inv add</code> in the workspace.</p>";
   return page_shell("Compare", "Compare", inner);
@@ -1302,6 +1311,33 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         return v;
       };
       ctype = "application/json";
+      if (target == "/api/commit") {
+        std::string out;
+        int code = 200;
+        try {
+          std::string message = field("message");
+          if (message.empty()) message = "commit from the web interface";
+          std::vector<std::string> reg_args;
+          reg_args.push_back("reg");
+          reg_args.push_back(a.root());
+          reg_args.push_back("-message");
+          reg_args.push_back(message);
+          /* The same handler the CLI runs, so the browser and `inv add` produce
+             identical archive state (branches, mirrors, snapshot message). */
+          const int rc = cmd_reg(app, reg_args);
+          if (rc != 0) throw Failure(400, "commit failed");
+          a.reload();
+          auto head = a.head(branch_path);
+          out = "{\"ok\":true";
+          if (head) out += ",\"seq\":" + std::to_string(head->seq);
+          out += "}";
+        } catch (const Failure& f) {
+          code = 400;
+          out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
+        }
+        respond(code, out, ctype);
+        continue;
+      }
       if (target == "/api/tag" || target == "/api/untag") {
         std::string out;
         int code = 200;

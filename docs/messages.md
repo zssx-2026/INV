@@ -4,7 +4,7 @@
 
 Every user-visible message the kernel can print, in all four shipped languages. Placeholders are `%1`…`%3` and are filled positionally; a language that is missing falls back to English.
 
-- Messages: 300
+- Messages: 301
 - Default language: `en`
 
 | Key | English | 简体中文 | 繁體中文 |
@@ -240,6 +240,7 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `search.pattern` | Pattern | 匹配模式 | 匹配模式 |
 | `search.regex` | Regular expression | 正则表达式 | 正則表達式 |
 | `search.start` | Searching | 正在搜索 | 正在搜索 |
+| `selftest.exported` | Wrote %2 vectors to %1 | 已把 %2 条向量写入 %1 | 已把 %2 條向量寫入 %1 |
 | `selftest.summary` | %1 tests, %2 failed | %1 项测试，%2 项失败 | %1 項測試，%2 項失敗 |
 | `set.default` | Default value | 默认值 | 默認值 |
 | `set.invalid` | Invalid setting value | 设置值无效 | 設置值無效 |
