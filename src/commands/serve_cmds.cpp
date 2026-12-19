@@ -391,6 +391,65 @@ std::string page_api() {
   return page_shell("API", "API", inner);
 }
 
+/* One file of one snapshot: /blob?branch=/x&seq=3&path=a.txt */
+std::string page_blob(Archive& a, const std::string& branch_path, i64 seq,
+                      const std::string& want_path) {
+  const std::string branch = branch_path.empty() ? "/" : branch_path;
+  auto snap = a.snapshot_at(branch, seq);
+  if (!snap)
+    return page_shell("Blob", "History",
+                      "<h1>404</h1><p class=\"muted\">No snapshot at that branch and sequence.</p>");
+  const Entry* hit = nullptr;
+  for (const auto& e : snap->entries) {
+    if (e.path == want_path) { hit = &e; break; }
+  }
+  std::string inner = "<h1>" + html_escape(want_path.empty() ? branch : want_path) +
+                      " <span class=\"muted\">" + html_escape(branch) + "@" +
+                      std::to_string(seq) + "</span></h1>";
+  inner += "<p class=\"muted\">" + html_escape(snap->message) + " &middot; " +
+           html_escape(iso_time(snap->time_ms)) +
+           " &middot; <a href=\"/commit/" + html_escape(snap->id) + "\">commit</a></p>";
+  if (hit == nullptr) {
+    inner += "<div class=\"blank\">That path is not in this snapshot.</div>";
+  } else if (hit->dir) {
+    inner += "<div class=\"blank\">This is a folder in the snapshot.</div>";
+  } else {
+    std::string data;
+    if (!a.objects().get(hit->sha, data)) {
+      inner += "<div class=\"blank\">Object " + html_escape(hit->sha.substr(0, 12)) +
+               " is missing from the store.</div>";
+    } else {
+      bool binary = false;
+      for (std::size_t i = 0; i < data.size() && i < 8192; ++i) {
+        const unsigned char c = static_cast<unsigned char>(data[i]);
+        if (c == 0) { binary = true; break; }
+      }
+      inner += "<p class=\"muted\">" + human_size((u64)data.size()) +
+               " &middot; <a href=\"/assets/" + html_escape(hit->sha) + "\">raw</a>";
+      inner += " &middot; <a href=\"/files/" + html_escape(hit->path) + "\">current version</a></p>";
+      if (binary) {
+        inner += "<div class=\"blank\">Binary file - use the raw link.</div>";
+      } else {
+        inner += "<pre class=\"blob\">" + html_escape(data) + "</pre>";
+      }
+    }
+  }
+  /* The rest of the snapshot, so navigating history does not need the CLI. */
+  inner += "<h2 style=\"margin-top:18px\">Files in " + html_escape(branch) + "@" +
+           std::to_string(seq) + "</h2><ul>";
+  std::size_t shown = 0;
+  for (const auto& e : snap->entries) {
+    if (e.dir) continue;
+    if (shown >= 200) { inner += "<li class=\"muted\">…</li>"; break; }
+    inner += "<li><a href=\"/blob?branch=" + html_escape(branch) + "&seq=" +
+             std::to_string(seq) + "&path=" + html_escape(e.path) + "\">" +
+             html_escape(e.path) + "</a></li>";
+    ++shown;
+  }
+  inner += "</ul>";
+  return page_shell("Blob", "History", inner);
+}
+
 /* Tags page: every label in the archive, with the snapshot it points at. */
 std::string page_tags(const Archive& a) {
   const auto tags = a.tags();
@@ -766,8 +825,11 @@ std::string page_commit(const Archive& a, const std::string& branch_path,
       const char* color = c.kind == 'A' ? "#7ee787" : (c.kind == 'D' ? "#ffa198" : "#79c0ff");
       inner += "<tr><td><span style=\"color:" + std::string(color) + "\">" + kind + "</span></td>";
       if (c.kind != 'D') {
-        inner += "<td><a href=\"/files/" + html_escape(c.path) + "\">" + html_escape(c.path) + "</a> " +
-                 "<a class=\"muted\" style=\"font-size:12px\" href=\"/assets/" + html_escape(c.sha) + "\">raw</a></td>";
+        inner += "<td><a href=\"/blob?branch=" + html_escape(snap.branch) + "&seq=" +
+                 std::to_string(snap.seq) + "&path=" + html_escape(c.path) + "\">" +
+                 html_escape(c.path) + "</a> " +
+                 "<a class=\"muted\" style=\"font-size:12px\" href=\"/assets/" + html_escape(c.sha) +
+                 "\">raw</a></td>";
       } else {
         inner += "<td>" + html_escape(c.path) + "</td>";
       }
@@ -1502,6 +1564,24 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
       ::send(cs, resp.data(), (int)resp.size(), 0);
       closesocket(cs);
       continue;
+    } else if (target == "/blob") {
+      const auto query_val = [&query](const char* key) -> std::string {
+        const std::string needle = std::string(key) + "=";
+        const std::size_t k = query.find(needle);
+        if (k == std::string::npos) return std::string();
+        std::string raw = query.substr(k + needle.size());
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        return url_decode(raw);
+      };
+      std::string b = query_val("branch");
+      if (b.empty()) b = branch_path;
+      i64 seq = std::atoll(query_val("seq").c_str());
+      if (seq <= 0) {
+        auto h = a.head(b);
+        seq = h ? h->seq : 0;
+      }
+      respond(200, page_blob(a, b, seq, query_val("path")), ctype);
     } else if (target == "/tags") {
       respond(200, page_tags(a), ctype);
     } else if (target == "/compare") {

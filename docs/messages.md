@@ -113,12 +113,12 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `ignore.missing` | No rule matching %1 | 没有匹配 %1 的规则 | 沒有符合 %1 的規則 |
 | `ignore.none` | No ignore rules (.invignore is empty) | 没有忽略规则（.invignore 为空） | 沒有忽略規則（.invignore 為空） |
 | `ignore.removed` | No longer ignoring %1 | 已取消忽略 %1 | 已取消忽略 %1 |
-| `info.archive` | Archive | 归档 | 歸檔 |
+| `info.archive` | Archive | 存档 | 存檔 |
 | `info.branches` | Branches | 分支数 | 分支數 |
 | `info.cache` | Cache | 缓存目录 | 緩存目錄 |
 | `info.changes` | Changes | 变更 | 變更 |
 | `info.data` | Data | 数据目录 | 資料目錄 |
-| `info.env` | Archive environment: | 归档环境： | 歸檔環境： |
+| `info.env` | Archive environment: | 存档环境： | 存檔環境： |
 | `info.files` | Files | 文件数 | 檔案數 |
 | `info.head` | Head | 头指针 | 頭指針 |
 | `info.lang` | Language | 语言 | 語言 |
@@ -171,8 +171,8 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `login.url_hint` | If it does not open automatically, open this URL: | 若未自动打开，请手动访问： | 若未自動打開，請手動訪問： |
 | `login.wait` | Waiting for authorization | 正在等待授权 | 正在等待授權 |
 | `login.waiting` | Waiting for the Infinity sign-in to complete (up to 5 minutes)... | 正在等待 Infinity 登录完成（最多 5 分钟）... | 正在等待 Infinity 登錄完成（最多 5 分鐘）... |
-| `name.branch` | Archive renamed to {1}. Names are carried by the archive itself: {2}. | 归档已重命名为 {1}。名称由归档本身携带：{2}。 | 歸檔已重命名為 {1}。名稱由歸檔本身攜帶：{2}。 |
-| `name.same` | The archive already carries this name. | 归档已经使用这个名称。 | 歸檔已經使用這個名稱。 |
+| `name.branch` | Archive renamed to {1}. Names are carried by the archive itself: {2}. | 存档已重命名为 {1}。名称由存档本身携带：{2}。 | 存檔已重命名為 {1}。名稱由存檔本身攜帶：{2}。 |
+| `name.same` | The archive already carries this name. | 存档已经使用这个名称。 | 存檔已經使用這個名稱。 |
 | `pull.bad_pack` | Downloaded pack is invalid | 下载的包无效 | 下載的包無效 |
 | `pull.done` | Pull done. %1 branches, used %2 | 拉取完成。%1 个分支，用时 %2 | 拉取完成。%1 個分支，用時 %2 |
 | `pull.download_failed` | Download failed | 下载失败 | 下載失敗 |

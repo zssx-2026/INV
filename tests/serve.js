@@ -106,6 +106,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (search.status !== 200 || !/a\.txt/.test(search.body))
     return finish(1, 'FAIL: /search did not find the file');
 
+  const blob = await get('/blob?branch=/' + path.basename(arch) + '&seq=1&path=a.txt');
+  if (blob.status !== 200 || !/hello/.test(blob.body))
+    return finish(1, 'FAIL: /blob did not show the snapshot content');
   const hist = await get('/history');
   if (hist.status !== 200 || !/register/.test(hist.body))
     return finish(1, 'FAIL: /history does not list the snapshot');

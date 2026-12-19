@@ -432,8 +432,8 @@ inv name [<name>]
 | Language | Summary |
 | --- | --- |
 | English | Show or change the archive name; a workspace registered at the archive root maps to /<name> |
-| 简体中文 | 查看或修改归档名称；注册在归档根目录的工作区映射到 /<name> |
-| 繁體中文 | 查看或修改歸檔名稱；注冊在歸檔根目錄的工作區映射到 /<name> |
+| 简体中文 | 查看或修改存档名称；注册在存档根目录的工作区映射到 /<name> |
+| 繁體中文 | 查看或修改存檔名稱；注冊在存檔根目錄的工作區映射到 /<name> |
 | English (US) | Show or change the archive name; a workspace registered at the archive root maps to /<name> |
 
 This command takes no options of its own (the global options still apply).
@@ -597,7 +597,7 @@ inv export <seq> [dir]
 | --- | --- | --- | --- |
 | `-branch` | <name> | Branch to read, defaults to the current one | 读取的分支，默认为当前分支 |
 | `-force` | — | Write into a directory that already has files | 写入已有文件的目录 |
-| `-tar` | — | Write an uncompressed tar archive instead of a directory | 写出未压缩的 tar 归档而不是目录 |
+| `-tar` | — | Write an uncompressed tar archive instead of a directory | 写出未压缩的 tar 存档而不是目录 |
 
 ```text
 $ inv export -help

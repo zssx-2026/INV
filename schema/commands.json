@@ -465,8 +465,8 @@
    "args": "[<name>]",
    "summary": {
     "en": "Show or change the archive name; a workspace registered at the archive root maps to /<name>",
-    "zh-cn": "查看或修改归档名称；注册在归档根目录的工作区映射到 /<name>",
-    "tr-cn": "查看或修改歸檔名稱；注冊在歸檔根目錄的工作區映射到 /<name>",
+    "zh-cn": "查看或修改存档名称；注册在存档根目录的工作区映射到 /<name>",
+    "tr-cn": "查看或修改存檔名稱；注冊在存檔根目錄的工作區映射到 /<name>",
     "am-en": "Show or change the archive name; a workspace registered at the archive root maps to /<name>"
    },
    "options": []
@@ -694,8 +694,8 @@
      "arg": "",
      "summary": {
       "en": "Write an uncompressed tar archive instead of a directory",
-      "zh-cn": "写出未压缩的 tar 归档而不是目录",
-      "tr-cn": "寫出未壓縮的 tar 歸檔而不是目錄",
+      "zh-cn": "写出未压缩的 tar 存档而不是目录",
+      "tr-cn": "寫出未壓縮的 tar 存檔而不是目錄",
       "am-en": "Write an uncompressed tar archive instead of a directory"
      }
     }

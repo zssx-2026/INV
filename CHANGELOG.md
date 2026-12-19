@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0 — 2026-12-19
+
+### Web: browsing a snapshot
+- `/blob?branch=<path>&seq=<n>&path=<file>` shows one file **as it was in that
+  snapshot** (snapshot message, time, commit link, size, raw link, current-version
+  link), with the rest of the snapshot listed below so history can be browsed
+  without the CLI. Binary files show a note instead of garbage.
+- A commit page links each changed file to that snapshot's blob instead of the
+  working-tree copy, so "what did this commit change" opens the right revision.
+
+### Terminology
+- The Simplified and Traditional Chinese catalogs now say 存档/存檔 everywhere;
+  `inv info` and every other line no longer mix 归档 with 存档.
+
+### Fixed
+- `/blob` no longer depends on a helper defined later in the file (the first
+  build of the page failed to compile), and an unknown snapshot answers 404
+  instead of an empty page.
+
 ## 1.2.0 — 2026-12-19
 
 ### JSON output

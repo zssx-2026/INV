@@ -1655,14 +1655,14 @@
   },
   "info.env": {
    "en": "Archive environment:",
-   "zh-cn": "归档环境：",
-   "tr-cn": "歸檔環境：",
+   "zh-cn": "存档环境：",
+   "tr-cn": "存檔環境：",
    "am-en": "Archive environment:"
   },
   "info.archive": {
    "en": "Archive",
-   "zh-cn": "归档",
-   "tr-cn": "歸檔",
+   "zh-cn": "存档",
+   "tr-cn": "存檔",
    "am-en": "Archive"
   },
   "info.root": {
@@ -1733,14 +1733,14 @@
   },
   "name.same": {
    "en": "The archive already carries this name.",
-   "zh-cn": "归档已经使用这个名称。",
-   "tr-cn": "歸檔已經使用這個名稱。",
+   "zh-cn": "存档已经使用这个名称。",
+   "tr-cn": "存檔已經使用這個名稱。",
    "am-en": "The archive already carries this name."
   },
   "name.branch": {
    "en": "Archive renamed to {1}. Names are carried by the archive itself: {2}.",
-   "zh-cn": "归档已重命名为 {1}。名称由归档本身携带：{2}。",
-   "tr-cn": "歸檔已重命名為 {1}。名稱由歸檔本身攜帶：{2}。",
+   "zh-cn": "存档已重命名为 {1}。名称由存档本身携带：{2}。",
+   "tr-cn": "存檔已重命名為 {1}。名稱由存檔本身攜帶：{2}。",
    "am-en": "Archive renamed to {1}. Names are carried by the archive itself: {2}."
   },
   "status.heads": {
