@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.12.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.13.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -51,6 +51,17 @@ Archive open_here(App& app, const std::string& start = std::string()) {
      layout on first use, prompting "Updating archive." .. "Update done." */
   if (Archive::layout_version(root) < kLayoutCurrent) a.upgrade(&app.ui);
   return a;
+}
+
+/* The branch a command works on when -branch is not given: the environment the
+   shell is bound to, then the branch a root registration mirrors into, then the
+   archive root. "add"/"reg" commit to /<archive name>, so a command that only
+   knew "/" used to report the empty root after a registration. */
+std::string default_branch(App& app, const Archive& a) {
+  ActiveEnv env;
+  if (load_active(app, env) && !env.branch.empty() && a.find(env.branch)) return env.branch;
+  if (a.find("/" + a.name())) return "/" + a.name();
+  return "/";
 }
 
 std::string default_settings_path(const App& app) { return fs::join(app.home, "settings.json"); }
@@ -967,16 +978,32 @@ int cmd_status(App& app, const std::vector<std::string>& args) {
 
 int cmd_log(App& app, const std::vector<std::string>& args) {
   Archive a = open_here(app);
-  /* A branch may also be named positionally: "inv log /repo". */
+  /* A branch may also be named positionally: "inv log /repo". Option values
+     ("-since @2") are skipped, so a filter argument is never read as a branch. */
   std::string branch = opt_value(args, "-branch", std::string());
-  if (branch.empty()) {
-    for (std::size_t i = 1; i < args.size(); ++i) {
-      if (args[i].empty() || args[i][0] == '-') continue;
-      branch = args[i];
-      break;
-    }
+  int log_gi = -1;
+  for (int i = 0; i < gen::command_count(); ++i) {
+    const char* n = gen::command_name(i);
+    if (n != nullptr && std::string(n) == "log") { log_gi = i; break; }
   }
-  if (branch.empty()) branch = "/";
+  const auto log_opt_takes_value = [log_gi](const std::string& flag) {
+    for (int i = 0; i < gen::command_option_count(log_gi); ++i) {
+      const char* f = gen::command_option_flag(log_gi, i);
+      if (f == nullptr || flag != f) continue;
+      const char* a = gen::command_option_arg(log_gi, i);
+      return a != nullptr && *a != ' ';
+    }
+    return false;
+  };
+  for (std::size_t i = 1; i < args.size(); ++i) {
+    const std::string& tok = args[i];
+    if (tok.size() > 1 && tok[0] == '-') {
+      if (tok.find('=') == std::string::npos && log_opt_takes_value(tok)) ++i;
+      continue;
+    }
+    if (branch.empty()) branch = tok;
+  }
+  if (branch.empty()) branch = default_branch(app, a);
   std::size_t limit = 20;
   const std::string limit_text = opt_value(args, "-limit", opt_value(args, "-n", std::string()));
   if (!limit_text.empty()) limit = static_cast<std::size_t>(std::atoll(limit_text.c_str()));
@@ -987,7 +1014,35 @@ int cmd_log(App& app, const std::vector<std::string>& args) {
     return 0;
   }
   const bool oneline = has_flag(args, "-oneline");
+  /* -since/-until take "@N" (a sequence) or a date (YYYY-MM-DD or ISO); -grep
+     keeps snapshots whose message contains the text. */
+  const auto seq_arg = [](const std::string& text) -> i64 {
+    if (text.empty() || text[0] != '@') return 0;
+    return std::atoll(text.c_str() + 1);
+  };
+  /* A bare date is inclusive of the whole day, so "until 2026-12-19" also keeps
+     the snapshots taken later that day. */
+  const auto time_arg = [](const std::string& text) -> i64 {
+    if (text.empty() || text[0] == '@') return 0;
+    const i64 ms = parse_iso(text);
+    if (ms > 0 && text.find('T') == std::string::npos && text.find(':') == std::string::npos)
+      return ms + 86400000 - 1;
+    return ms;
+  };
+  const std::string since_text = opt_value(args, "-since", std::string());
+  const std::string until_text = opt_value(args, "-until", std::string());
+  const std::string grep = opt_value(args, "-grep", std::string());
+  const i64 since_seq = seq_arg(since_text);
+  const i64 until_seq = seq_arg(until_text);
+  const i64 since_at = time_arg(since_text);
+  const i64 until_at = time_arg(until_text);
+  const std::string needle = to_lower(grep);
   for (auto it = hist.rbegin(); it != hist.rend(); ++it) {
+    if (since_seq > 0 && it->seq < since_seq) continue;
+    if (until_seq > 0 && it->seq > until_seq) continue;
+    if (since_at > 0 && it->time_ms < since_at) continue;
+    if (until_at > 0 && it->time_ms > until_at) continue;
+    if (!needle.empty() && to_lower(it->message).find(needle) == std::string::npos) continue;
     if (stat) {
       u64 bytes = 0;
       for (const auto& e : it->entries) bytes += e.size;
@@ -1699,6 +1754,63 @@ int cmd_rb(App& app, const std::vector<std::string>& args) {
               human_size(static_cast<u64>(verify_rate)) + "/s. " + std::to_string(errors) + " errors.");
 
   app.ui.line("Roll done. " + human_duration(now_ms() - started) + " used.");
+  return 0;
+}
+
+int cmd_export(App& app, const std::vector<std::string>& args) {
+  const i64 started = now_ms();
+  Archive a = open_here(app);
+  const std::vector<std::string> pos = positionals(args);
+  const std::string seq_text = pos.size() > 1 ? pos[1] : std::string();
+  if (seq_text.empty()) {
+    Failure f;
+    f.code = 1003;
+    f.message = msgf2("cli.too_many_args", "0", "export");
+    f.detail = "inv export <seq> [dir]";
+    throw f;
+  }
+  const char* digits = seq_text.c_str();
+  while (*digits == '@') ++digits;
+  const i64 seq = std::atoll(digits);
+  if (seq <= 0) {
+    Failure f;
+    f.code = 1003;
+    f.message = "export needs a snapshot sequence such as @1 or 3";
+    f.detail = "inv export <seq> [dir]";
+    throw f;
+  }
+  /* The branch defaults to the active environment, then to the branch a root
+     registration mirrors into ("/<archive name>"), then to the root branch. */
+  std::string branch = opt_value(args, "-branch", std::string());
+  if (branch.empty()) branch = default_branch(app, a);
+  if (!a.branch_exists(branch)) fail(3013, msg("store.no_branch"), branch);
+  auto snap = a.snapshot_at(branch, seq);
+  if (!snap) fail(3015, msg("store.no_snapshot"), branch + "@" + std::to_string(seq));
+
+  const std::string target = pos.size() > 2
+      ? fs::absolute(pos[2])
+      : fs::absolute(fs::join(app.cwd, a.name() + "@" + std::to_string(seq)));
+  if (!has_flag(args, "-force") && fs::is_dir(target)) {
+    /* Only a directory that already holds something needs -force; an empty one
+       (or a fresh name) is fine. */
+    if (!fs::list_dir(target).empty()) fail(3103, msgf("export.exists", target), target);
+  }
+
+  std::size_t n_files = 0, n_folders = 0;
+  u64 total_bytes = 0;
+  for (const auto& e : snap->entries) {
+    if (e.dir) { ++n_folders; continue; }
+    ++n_files;
+    total_bytes += e.size;
+  }
+  app.ui.line(msgf3("export.snapshot", branch, std::to_string(seq),
+                    iso_time(snap->time_ms) + "  " + snap->message));
+  app.ui.line(msgf3("export.counts", std::to_string(n_files), std::to_string(n_folders),
+                    human_size(static_cast<i64>(total_bytes))));
+  fs::mkdirs(target);
+  a.materialize(branch, seq, target, &app.ui, "export.copy");
+  app.ui.clear_status();
+  app.ui.line(msgf2("export.done", target, human_duration(now_ms() - started)));
   return 0;
 }
 
@@ -2459,11 +2571,13 @@ const CmdEntry kCommands[] = {
     {"list", cmd_list},
     {"search", cmd_search},
     {"rb", cmd_rb},
+    {"export", cmd_export},
     {"rm", cmd_rm},
     {"clone", cmd_clone},
     {"fork", cmd_fork},
     {"serve", cmd_serve},
     {"login", cmd_login},
+    {"whoami", cmd_whoami},
     {"active", cmd_active},
     {"prompt", cmd_prompt},
     {"shell-init", cmd_shell_init},

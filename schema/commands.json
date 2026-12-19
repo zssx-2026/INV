@@ -293,6 +293,36 @@
       "tr-cn": "包含變更文件統計",
       "am-en": "Include changed file counts"
      }
+    },
+    {
+     "flag": "-since",
+     "arg": "<date|@seq>",
+     "summary": {
+      "en": "Only snapshots at or after a date or sequence",
+      "zh-cn": "只列出该日期或序号及之后的快照",
+      "tr-cn": "只列出該日期或序號及之後的快照",
+      "am-en": "Only snapshots at or after a date or sequence"
+     }
+    },
+    {
+     "flag": "-until",
+     "arg": "<date|@seq>",
+     "summary": {
+      "en": "Only snapshots at or before a date or sequence",
+      "zh-cn": "只列出该日期或序号及之前的快照",
+      "tr-cn": "只列出該日期或序號及之前的快照",
+      "am-en": "Only snapshots at or before a date or sequence"
+     }
+    },
+    {
+     "flag": "-grep",
+     "arg": "<text>",
+     "summary": {
+      "en": "Only snapshots whose message contains the text",
+      "zh-cn": "只列出说明中包含该文本的快照",
+      "tr-cn": "只列出說明中包含該文本的快照",
+      "am-en": "Only snapshots whose message contains the text"
+     }
     }
    ]
   },
@@ -590,6 +620,38 @@
    ]
   },
   {
+   "name": "export",
+   "args": "<seq> [dir]",
+   "summary": {
+    "en": "Write a snapshot out to a directory without touching the working tree",
+    "zh-cn": "把某个快照导出到目录（不改动工作树）",
+    "tr-cn": "把某個快照匯出到目錄（不改動工作樹）",
+    "am-en": "Write a snapshot out to a directory without touching the working tree"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<name>",
+     "summary": {
+      "en": "Branch to read, defaults to the current one",
+      "zh-cn": "读取的分支，默认为当前分支",
+      "tr-cn": "讀取的分支，默認為當前分支",
+      "am-en": "Branch to read, defaults to the current one"
+     }
+    },
+    {
+     "flag": "-force",
+     "arg": "",
+     "summary": {
+      "en": "Write into a directory that already has files",
+      "zh-cn": "写入已有文件的目录",
+      "tr-cn": "寫入已有檔案的目錄",
+      "am-en": "Write into a directory that already has files"
+     }
+    }
+   ]
+  },
+  {
    "name": "rm",
    "args": "<branch>",
    "summary": {
@@ -856,6 +918,28 @@
       "zh-cn": "与 -logout 同用：退出所有已登录主机",
       "tr-cn": "與 -logout 同用：登出所有已登錄主機",
       "am-en": "With -logout: sign out of every stored host"
+     }
+    }
+   ]
+  },
+  {
+   "name": "whoami",
+   "args": "",
+   "summary": {
+    "en": "Print the account this machine is signed in as",
+    "zh-cn": "打印本机当前登录的账户",
+    "tr-cn": "列印本機目前登入的帳戶",
+    "am-en": "Print the account this machine is signed in as"
+   },
+   "options": [
+    {
+     "flag": "-all",
+     "arg": "",
+     "summary": {
+      "en": "List every stored host, not just the Infinity one",
+      "zh-cn": "列出全部已登录主机，而不仅是 Infinity",
+      "tr-cn": "列出全部已登入主機，而不僅是 Infinity",
+      "am-en": "List every stored host, not just the Infinity one"
      }
     }
    ]

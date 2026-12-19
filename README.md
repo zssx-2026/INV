@@ -27,6 +27,7 @@ inv login -force          # re-authorize even when a credential exists
 inv login -page ologin    # use /login/ instead of /login/oauth/
 inv login -logout -all    # sign out of every stored host
 inv login -infinity <url> # point at another Infinity.Inc deployment
+inv whoami                # print the account this machine is signed in as
 ```
 
 `inv login -token -` reads the secret from stdin and `INV_TOKEN` supplies it for
@@ -41,6 +42,20 @@ a loopback callback (`http://127.0.0.1:<port>/callback`); once the user approves
 the identity returns to the callback and is saved. Credentials live in
 `%APPDATA%\inv\credentials.json`, keyed by host; the GitHub remote uses the same
 store via `-token`. `inv login -h`-style help lists the options.
+
+## Snapshots
+
+```powershell
+inv log -oneline                                  # newest first
+inv log -since @12 -grep "release"                # sequence / message filter
+inv log -since 2026-12-19 -until 2026-12-20       # a bare date covers the day
+inv export @12 ../snapshots/repo-12               # write a snapshot to a directory
+inv export @12 -force                             # into a directory that has files
+```
+
+`inv export` reads the branch the environment is bound to (then
+`/<archive name>`, then `/`) and never moves the branch head; `inv rb` is the
+in-place variant that does.
 
 ## Layout
 

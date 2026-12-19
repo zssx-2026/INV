@@ -94,6 +94,9 @@ CMD = [
             ("-n", "<N>", "Maximum snapshots to print (alias -limit)", "最多打印的快照数（别名 -limit）"),
             ("-oneline", "", "One line per snapshot", "每个快照一行"),
             ("-stat", "", "Include changed file counts", "包含变更文件统计"),
+            ("-since", "<date|@seq>", "Only snapshots at or after a date or sequence", "只列出该日期或序号及之后的快照"),
+            ("-until", "<date|@seq>", "Only snapshots at or before a date or sequence", "只列出该日期或序号及之前的快照"),
+            ("-grep", "<text>", "Only snapshots whose message contains the text", "只列出说明中包含该文本的快照"),
         ],
     },
     {
@@ -159,6 +162,15 @@ CMD = [
         ],
     },
     {
+        "name": "export", "args": "<seq> [dir]",
+        "en": "Write a snapshot out to a directory without touching the working tree",
+        "zh": "把某个快照导出到目录（不改动工作树）",
+        "opts": [
+            ("-branch", "<name>", "Branch to read, defaults to the current one", "读取的分支，默认为当前分支"),
+            ("-force", "", "Write into a directory that already has files", "写入已有文件的目录"),
+        ],
+    },
+    {
         "name": "rm", "args": "<branch>",
         "en": "Delete a branch from the archive",
         "zh": "从存档删除分支",
@@ -217,6 +229,14 @@ CMD = [
             ("-page", "<oauth|ologin>", "Infinity sign-in page (default oauth)", "Infinity 登录页（默认 oauth）"),
             ("-force", "", "Re-authorize even when already signed in", "已登录时也重新授权"),
             ("-all", "", "With -logout: sign out of every stored host", "与 -logout 同用：退出所有已登录主机"),
+        ],
+    },
+    {
+        "name": "whoami", "args": "",
+        "en": "Print the account this machine is signed in as",
+        "zh": "打印本机当前登录的账户",
+        "opts": [
+            ("-all", "", "List every stored host, not just the Infinity one", "列出全部已登录主机，而不仅是 Infinity"),
         ],
     },
     {

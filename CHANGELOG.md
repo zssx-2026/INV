@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.13.0 — 2026-12-19
+
+### Export
+- `inv export <seq> [dir]` writes a snapshot's tree into a directory without
+  moving the branch head (the rollback without the rollback): the branch
+  defaults to the active environment, then `/<archive name>`, then `/`, and the
+  target defaults to `<archive>@<seq>` under the current directory. A directory
+  that already holds files needs `-force`; a missing snapshot fails with the
+  usual `store.no_snapshot` error.
+
+### History filters
+- `inv log -since <@seq|date>`, `-until <@seq|date>` and `-grep <text>` narrow
+  the listing; a bare date covers the whole day, so `-until 2026-12-19` keeps
+  that day's snapshots.
+
+### Identity
+- `inv whoami` prints the Infinity account this machine is signed in as (host,
+  account, sign-in date and age) and exits 1 when signed out; `-all` lists every
+  stored host and `-json` emits `{signed_in, host, accounts:[…]}`.
+
 ## 0.12.0 — 2026-12-19
 
 ### Credentials

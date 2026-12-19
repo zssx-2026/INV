@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+// Tests `inv export` (snapshot to a directory), the `inv log` filters
+// (-since/-until/-grep) and `inv whoami` on an empty credential store.
+//
+// Builds a throwaway archive in a temp folder: no network, no build needed
+// beyond dist/inv.exe.
+//
+//   node tests/export-log.js
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const INV = path.join(ROOT, 'dist', 'inv.exe');
+if (!fs.existsSync(INV)) { console.error('FAIL: ' + INV + ' missing (build first)'); process.exit(2); }
+
+const appdata = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-export-'));
+const arch = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-export-arch-'));
+const out1 = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-export-out-'));
+fs.rmSync(out1, { recursive: true, force: true });
+const finish = (code, msg) => {
+  try { fs.rmSync(appdata, { recursive: true, force: true }); } catch (e) {}
+  try { fs.rmSync(arch, { recursive: true, force: true }); } catch (e) {}
+  try { fs.rmSync(out1, { recursive: true, force: true }); } catch (e) {}
+  console.log(msg);
+  process.exit(code);
+};
+const run = (args, cwd) => new Promise((resolve) => {
+  const c = spawn(INV, args, {
+    cwd: cwd || arch,
+    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
+    windowsHide: true,
+  });
+  let out = '';
+  c.stdout.on('data', (d) => { out += d.toString(); });
+  c.stderr.on('data', (d) => { out += d.toString(); });
+  c.on('exit', (code) => resolve({ code, out }));
+});
+
+(async () => {
+  const clear = await run(['clear']);
+  if (clear.code !== 0) return finish(1, 'FAIL: inv clear: ' + clear.out);
+
+  const init = await run(['init']);
+  if (init.code !== 0) return finish(1, 'FAIL: inv init: ' + init.out);
+
+  fs.writeFileSync(path.join(arch, 'a.txt'), 'alpha\n');
+  fs.mkdirSync(path.join(arch, 'sub'));
+  fs.writeFileSync(path.join(arch, 'sub', 'b.txt'), 'beta\n');
+  const reg1 = await run(['reg', '.']);
+  if (reg1.code !== 0) return finish(1, 'FAIL: inv reg: ' + reg1.out);
+
+  fs.writeFileSync(path.join(arch, 'a.txt'), 'alpha second\n');
+  const reg2 = await run(['reg', '.']);
+  if (reg2.code !== 0) return finish(1, 'FAIL: second inv reg: ' + reg2.out);
+
+  // --- log filters -------------------------------------------------------
+  const log = await run(['log', '-oneline']);
+  if (log.code !== 0 || !/@1 /.test(log.out) || !/@2 /.test(log.out))
+    return finish(1, 'FAIL: log did not list both snapshots: ' + log.out);
+
+  const sinceSeq = await run(['log', '-oneline', '-since', '@2']);
+  if (sinceSeq.code !== 0 || /@1 /.test(sinceSeq.out) || !/@2 /.test(sinceSeq.out))
+    return finish(1, 'FAIL: log -since @2: ' + sinceSeq.out);
+
+  const untilSeq = await run(['log', '-oneline', '-until', '@1']);
+  if (untilSeq.code !== 0 || !/@1 /.test(untilSeq.out) || /@2 /.test(untilSeq.out))
+    return finish(1, 'FAIL: log -until @1: ' + untilSeq.out);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const sinceDate = await run(['log', '-oneline', '-since', today]);
+  if (sinceDate.code !== 0 || !/@2 /.test(sinceDate.out))
+    return finish(1, 'FAIL: log -since <today>: ' + sinceDate.out);
+
+  const grepMiss = await run(['log', '-oneline', '-grep', 'zzz-no-such-message']);
+  if (grepMiss.code !== 0 || /@[0-9]/.test(grepMiss.out))
+    return finish(1, 'FAIL: log -grep should match nothing: ' + grepMiss.out);
+
+  const grepHit = await run(['log', '-oneline', '-grep', 'register']);
+  if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
+    return finish(1, 'FAIL: log -grep register: ' + grepHit.out);
+
+  // --- export -----------------------------------------------------------
+  const noSeq = await run(['export']);
+  if (noSeq.code === 0) return finish(1, 'FAIL: export without a sequence succeeded');
+
+  const exp = await run(['export', '@1', out1]);
+  if (exp.code !== 0) return finish(1, 'FAIL: inv export @1: ' + exp.out);
+  if (!fs.existsSync(path.join(out1, 'a.txt')) || !fs.existsSync(path.join(out1, 'sub', 'b.txt')))
+    return finish(1, 'FAIL: export did not write the snapshot tree: ' + exp.out);
+  const first = fs.readFileSync(path.join(out1, 'a.txt'), 'utf8');
+  if (first !== 'alpha\n')
+    return finish(1, 'FAIL: export wrote the wrong revision: ' + JSON.stringify(first));
+
+  const again = await run(['export', '@1', out1]);
+  if (again.code === 0 || !/already has files/.test(again.out))
+    return finish(1, 'FAIL: export into a used directory did not need -force: ' + again.out);
+
+  const forced = await run(['export', '@2', out1, '-force']);
+  if (forced.code !== 0) return finish(1, 'FAIL: export -force: ' + forced.out);
+  const second = fs.readFileSync(path.join(out1, 'a.txt'), 'utf8');
+  if (second !== 'alpha second\n')
+    return finish(1, 'FAIL: export -force wrote the wrong revision: ' + JSON.stringify(second));
+
+  const badSeq = await run(['export', '@99', out1, '-force']);
+  if (badSeq.code === 0) return finish(1, 'FAIL: export of a missing snapshot succeeded');
+
+  const badOpt = await run(['export', '@1', out1, '-bogus']);
+  if (badOpt.code === 0 || !/Unknown option|不支持选项/.test(badOpt.out))
+    return finish(1, 'FAIL: export accepted an unknown option: ' + badOpt.out);
+
+  // --- whoami -----------------------------------------------------------
+  const who = await run(['whoami']);
+  if (who.code !== 1 || !/Not signed in|尚未登录/i.test(who.out))
+    return finish(1, 'FAIL: whoami with no credential (exit ' + who.code + '): ' + who.out);
+
+  const whoJson = await run(['whoami', '-json']);
+  if (whoJson.code !== 1 || !/"signed_in":\s*false/.test(whoJson.out))
+    return finish(1, 'FAIL: whoami -json: ' + whoJson.out);
+
+  finish(0, 'PASS: inv export / log filters / whoami behave');
+})();
+
+setTimeout(() => finish(1, 'FAIL: timed out'), 90000);

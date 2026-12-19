@@ -458,6 +458,56 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
   return 0;
 }
 
+int cmd_whoami(App& app, const std::vector<std::string>& args) {
+  load_settings(app);
+  std::string base = app.settings.get("infinity_url");
+  if (base.empty()) base = kInfinityDefaultBase;
+  while (!base.empty() && base.back() == '/') base.pop_back();
+  const std::string host = host_of_url(base);
+  std::vector<remote::Credential> creds = remote::list_hosts();
+  if (!has_flag(args, "-all")) {
+    /* Default view answers "which Infinity account is this machine signed in
+       as": other hosts (a GitHub PAT) stay available through -all. */
+    std::vector<remote::Credential> only;
+    for (const auto& c : creds) {
+      if (c.host == host) only.push_back(c);
+    }
+    creds.swap(only);
+  }
+  if (app.json) {
+    Json out = Json::object();
+    out.set("signed_in", Json(!creds.empty()));
+    out.set("host", Json(host));
+    Json list = Json::array();
+    for (const auto& c : creds) {
+      Json e = Json::object();
+      const i64 saved = parse_iso(c.saved_at);
+      e.set("host", Json(c.host));
+      e.set("user", Json(c.user));
+      e.set("saved_at", Json(c.saved_at));
+      if (saved > 0) e.set("days", Json((now_ms() - saved) / 86400000));
+      list.push(e);
+    }
+    out.set("accounts", list);
+    app.ui.line(out.dump(2));
+    return creds.empty() ? 1 : 0;
+  }
+  if (creds.empty()) {
+    app.ui.line(msgf("whoami.none", host));
+    return 1;
+  }
+  for (const auto& c : creds) {
+    app.ui.line(msgf("whoami.host", c.host));
+    app.ui.line(msgf("whoami.account", c.user.empty() ? std::string("(unknown)") : c.user));
+    const i64 saved = parse_iso(c.saved_at);
+    if (saved > 0) {
+      app.ui.line(msgf2("whoami.saved", c.saved_at,
+                        std::to_string((now_ms() - saved) / 86400000)));
+    }
+  }
+  return 0;
+}
+
 int cmd_download(App& app, const std::vector<std::string>& args) {
   const i64 started = now_ms();
   const std::string url = need_arg(args, 1, "<url>");

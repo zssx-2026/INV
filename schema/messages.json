@@ -1275,6 +1275,54 @@
    "tr-cn": "未知登錄頁 '%1'，請用 oauth 或 ologin",
    "am-en": "Unknown sign-in page '%1'; use oauth or ologin"
   },
+  "whoami.account": {
+   "en": "Account: %1",
+   "zh-cn": "账户：%1",
+   "tr-cn": "帳戶：%1",
+   "am-en": "Account: %1"
+  },
+  "whoami.host": {
+   "en": "Host: %1",
+   "zh-cn": "主机：%1",
+   "tr-cn": "主機：%1",
+   "am-en": "Host: %1"
+  },
+  "whoami.saved": {
+   "en": "Signed in since %1 (%2 days)",
+   "zh-cn": "登录于 %1（%2 天）",
+   "tr-cn": "登入於 %1（%2 天）",
+   "am-en": "Signed in since %1 (%2 days)"
+  },
+  "whoami.none": {
+   "en": "Not signed in to %1; run inv login to sign in",
+   "zh-cn": "尚未登录 %1，运行 inv login 登录",
+   "tr-cn": "尚未登入 %1，執行 inv login 登入",
+   "am-en": "Not signed in to %1; run inv login to sign in"
+  },
+  "export.snapshot": {
+   "en": "Snapshot: %1 @%2  %3",
+   "zh-cn": "快照：%1 @%2  %3",
+   "tr-cn": "快照：%1 @%2  %3",
+   "am-en": "Snapshot: %1 @%2  %3"
+  },
+  "export.counts": {
+   "en": "Files: %1, folders: %2, %3",
+   "zh-cn": "文件 %1，目录 %2，共 %3",
+   "tr-cn": "檔案 %1，目錄 %2，共 %3",
+   "am-en": "Files: %1, folders: %2, %3"
+  },
+  "export.exists": {
+   "en": "%1 already has files; pass -force to write into it",
+   "zh-cn": "%1 目录已有文件，加 -force 才能写入",
+   "tr-cn": "%1 目錄已有檔案，加 -force 才能寫入",
+   "am-en": "%1 already has files; pass -force to write into it"
+  },
+  "export.done": {
+   "en": "Exported to %1 in %2",
+   "zh-cn": "已导出到 %1，用时 %2",
+   "tr-cn": "已匯出到 %1，用時 %2",
+   "am-en": "Exported to %1 in %2"
+  },
   "login.token_hint": {
    "en": "Paste the GitHub token for %1",
    "zh-cn": "请粘贴 %1 的 GitHub 令牌",
