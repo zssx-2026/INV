@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.18.0 — 2026-12-19
+
+### Web interface
+- `inv serve` now opens on the branch the workspace actually commits into
+  (`/<archive name>`) instead of the empty root snapshot — the site used to look
+  like an empty archive. Archive detection also accepts the layout-2
+  `.inv/` directory, so `serve` no longer reports "Not an inv archive" on any
+  archive written since 0.6.
+- New pages: `/tags` (every tag with its snapshot, create and delete),
+  `/compare` (working tree versus head, the `inv status` change set) and
+  `/search?q=` (branches, commit messages, tracked paths). The header gained the
+  matching navigation and a search box.
+- New endpoints: `POST /api/tag` and `POST /api/untag`; they call the same store
+  calls as `inv tag`, so a browser action and a command produce identical state.
+- `node tests/serve.js` drives the server end to end (pages, search, tag API).
+
 ## 0.17.0 — 2026-12-19
 
 ### Documentation

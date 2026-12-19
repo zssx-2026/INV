@@ -194,8 +194,11 @@ std::string page_shell(const std::string& title, const std::string& active,
   s += "<style>" + (ext_css.empty() ? page_inline_css() : ext_css) +
        "</style></head><body>";
   s += "<header><a class=\"logo\" href=\"/\">inv</a>";
-  s += nav("/", "Home") + nav("/releases", "Releases") + nav("/pull-req", "Pull requests");
-  s += nav("/history", "History") + nav("/api", "API");
+  s += nav("/", "Home") + nav("/history", "History") + nav("/compare", "Compare");
+  s += nav("/tags", "Tags") + nav("/releases", "Releases") + nav("/pull-req", "Pull requests");
+  s += nav("/api", "API");
+  s += "<form class=\"search\" action=\"/search\" method=\"get\">"
+       "<input name=\"q\" placeholder=\"Search this archive\"></form>";
   s += "</header><main>";
   s += inner;
   s += "</main></body></html>";
@@ -386,6 +389,125 @@ std::string page_api() {
   inner += "<tr><td><a href=\"/api/entries\">/api/entries</a></td><td>head snapshot entries</td></tr>";
   inner += "</table>";
   return page_shell("API", "API", inner);
+}
+
+/* Tags page: every label in the archive, with the snapshot it points at. */
+std::string page_tags(const Archive& a) {
+  const auto tags = a.tags();
+  std::string inner = "<h1>Tags <span class=\"muted\">" + std::to_string(tags.size()) +
+                      "</span></h1>";
+  inner += "<table><tr><th>Tag</th><th>Branch</th><th>Snapshot</th><th>When</th><th></th></tr>";
+  for (const auto& kv : tags) {
+    auto snap = a.snapshot_at(kv.second.branch, kv.second.seq);
+    inner += "<tr><td><code>" + html_escape(kv.first) + "</code></td><td>" +
+             html_escape(kv.second.branch) + "</td><td>";
+    if (snap) {
+      inner += "<a href=\"/commit/" + html_escape(snap->id) + "\">@" +
+               std::to_string(kv.second.seq) + "</a>";
+    } else {
+      inner += "@" + std::to_string(kv.second.seq);
+    }
+    inner += "</td><td class=\"muted\">" +
+             (snap ? html_escape(iso_time(snap->time_ms)) : std::string("-")) + "</td>";
+    inner += "<td><button class=\"btn\" onclick=\"delTag('" + html_escape(kv.first) +
+             "')\">Delete</button></td></tr>";
+  }
+  if (tags.empty())
+    inner += "<tr><td class=\"muted\">No tags yet.</td><td></td><td></td><td></td><td></td></tr>";
+  inner += "</table>";
+  inner += "<h2 style=\"margin-top:18px\">New tag</h2><p>";
+  inner += "<input id=\"tn\" placeholder=\"v1.0\" size=\"18\"> ";
+  inner += "<input id=\"ts\" placeholder=\"@seq (blank = head)\" size=\"20\"> ";
+  inner += "<input id=\"tb\" placeholder=\"branch (blank = / )\" size=\"20\"> ";
+  inner += "<button class=\"btn\" onclick=\"mkTag()\">Create</button></p>";
+  inner += "<script>"
+           "async function tagPost(u,j){const r=await fetch(u,{method:'POST',"
+           "headers:{'Content-Type':'application/json'},body:JSON.stringify(j)});"
+           "if(r.ok){location.reload()}else{alert((await r.json()).error||'failed')}}"
+           "function mkTag(){const n=document.getElementById('tn').value.trim();"
+           "if(!n)return;tagPost('/api/tag',{name:n,seq:document.getElementById('ts').value.trim(),"
+           "branch:document.getElementById('tb').value.trim()})}"
+           "function delTag(n){if(confirm('Delete tag '+n+'?'))tagPost('/api/untag',{name:n})}"
+           "</script>";
+  return page_shell("Tags", "Tags", inner);
+}
+
+/* Working tree versus the branch head: the same change set `inv status` prints. */
+std::string page_compare(Archive& a, const std::string& branch_path) {
+  std::vector<std::string> deleted;
+  std::set<std::string> added;
+  const auto changed = a.scan_working_tree(a.root(), &deleted, &added);
+  std::string inner = "<h1>Compare working tree to " +
+                      html_escape(branch_path == "/" ? "main" : branch_path.substr(1)) +
+                      " <span class=\"muted\">" + std::to_string(changed.size()) + " changed, " +
+                      std::to_string(deleted.size()) + " deleted</span></h1>";
+  inner += "<table><tr><th>Status</th><th>Path</th><th>Size</th></tr>";
+  for (const auto& e : changed) {
+    const bool is_new = added.count(e.path) != 0;
+    inner += "<tr><td><span class=\"badge\">" + std::string(is_new ? "A" : "M") +
+             "</span></td><td>" + html_escape(e.path) + (e.dir ? "/" : "") + "</td><td class=\"muted\">" +
+             (e.dir ? std::string("-") : human_size((u64)e.size)) + "</td></tr>";
+  }
+  for (const auto& d : deleted)
+    inner += "<tr><td><span class=\"badge\">D</span></td><td>" + html_escape(d) +
+             "</td><td class=\"muted\">-</td></tr>";
+  if (changed.empty() && deleted.empty())
+    inner += "<tr><td class=\"muted\">Working tree matches the head snapshot.</td><td></td><td></td></tr>";
+  inner += "</table>";
+  inner += "<p class=\"muted\" style=\"margin-top:12px\">Commit with "
+           "<code>inv add</code> in the workspace.</p>";
+  return page_shell("Compare", "Compare", inner);
+}
+
+/* Search over branch paths, snapshot messages and tracked file paths. */
+std::string page_search(const Archive& a, const std::string& q) {
+  std::string inner = "<h1>Search <span class=\"muted\">" + html_escape(q) + "</span></h1>";
+  if (q.empty()) {
+    inner += "<p class=\"muted\">Type a query in the search box.</p>";
+    return page_shell("Search", "Search", inner);
+  }
+  const std::string needle = to_lower(q);
+  std::string branches_html, commits_html, files_html;
+  std::size_t nb = 0, nc = 0, nf = 0;
+  for (const auto& b : a.branches()) {
+    if (to_lower(b.path).find(needle) != std::string::npos && nb < 50) {
+      branches_html += "<li><a href=\"/history?branch=" + html_escape(b.path) + "\">" +
+                       html_escape(b.path) + "</a> <span class=\"muted\">head @" +
+                       std::to_string(b.head_seq) + "</span></li>";
+      ++nb;
+    }
+    if (b.is_node || b.head_seq <= 0) continue;
+    const auto hist = a.history(b.path, 200);
+    for (const auto& sn : hist) {
+      if (nc < 50 && to_lower(sn.message).find(needle) != std::string::npos) {
+        commits_html += "<li><a href=\"/commit/" + html_escape(sn.id) + "\">" +
+                        html_escape(sn.message) + "</a> <span class=\"muted\">" +
+                        html_escape(b.path) + "@" + std::to_string(sn.seq) + " " +
+                        html_escape(iso_time(sn.time_ms)) + "</span></li>";
+        ++nc;
+      }
+    }
+    auto head = a.head(b.path);
+    if (!head) continue;
+    for (const auto& e : head->entries) {
+      if (nf >= 50) break;
+      if (e.dir) continue;
+      if (to_lower(e.path).find(needle) == std::string::npos) continue;
+      files_html += "<li><a href=\"/files/" + html_escape(e.path) + "\">" +
+                    html_escape(e.path) + "</a> <span class=\"muted\">" +
+                    html_escape(b.path) + "</span></li>";
+      ++nf;
+    }
+  }
+  const auto section = [](const char* title, const std::string& html, std::size_t n) {
+    if (n == 0) return std::string();
+    return std::string("<h2>") + title + " <span class=\"muted\">" + std::to_string(n) +
+           "</span></h2><ul>" + html + "</ul>";
+  };
+  inner += section("Branches", branches_html, nb) + section("Commits", commits_html, nc) +
+           section("Files", files_html, nf);
+  if (nb + nc + nf == 0) inner += "<p class=\"muted\">Nothing matched.</p>";
+  return page_shell("Search", "Search", inner);
 }
 
 std::string page_404(const std::string& target) {
@@ -842,7 +964,9 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
   std::string base = fs::absolute(pos_path.empty() ? app.cwd : pos_path);
   std::string aroot;
   while (!base.empty()) {
-    if (fs::is_file(fs::join(base, "meta.json")) || fs::is_file(fs::join(base, "invar.json"))) { aroot = base; break; }
+    /* Archive::looks_like_archive covers the layout-2 hidden directory too,
+       so serve finds an archive written by any version since 0.6. */
+    if (Archive::looks_like_archive(base)) { aroot = base; break; }
     const std::size_t pos = base.find_last_of("/\\");
     if (pos == std::string::npos || pos == 0) break;
     base = base.substr(0, pos);
@@ -890,7 +1014,19 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
 
   /* "Website tree:" from the published branch snapshot. */
   const std::string branch = opt_value(args, "-branch", std::string());
-  const std::string branch_path = branch.empty() ? "/" : gen::normalize_path(branch);
+  /* Default to the branch the workspace commits to ("/<archive name>") instead of
+     the empty root snapshot, otherwise the site looks like an empty archive. */
+  std::string default_branch_path = "/";
+  if (a.find("/" + a.name()) && a.find("/" + a.name())->head_seq > 0) {
+    default_branch_path = "/" + a.name();
+  } else {
+    for (const auto& b : a.branches()) {
+      if (b.is_node || b.head_seq <= 0) continue;
+      default_branch_path = b.path;
+      break;
+    }
+  }
+  const std::string branch_path = branch.empty() ? default_branch_path : gen::normalize_path(branch);
   auto head = a.head(branch_path);
   std::vector<ServeEntry> entries;
   if (head) {
@@ -993,8 +1129,12 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
       std::istringstream is(req);
       is >> method >> target;
     }
+    std::string query;
     const std::size_t qpos = target.find('?');
-    if (qpos != std::string::npos) target = target.substr(0, qpos);
+    if (qpos != std::string::npos) {
+      query = target.substr(qpos + 1);
+      target = target.substr(0, qpos);
+    }
 
     /* Read the request body when Content-Length is present (POST endpoints). */
     std::string body;
@@ -1162,6 +1302,41 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         return v;
       };
       ctype = "application/json";
+      if (target == "/api/tag" || target == "/api/untag") {
+        std::string out;
+        int code = 200;
+        try {
+          const std::string name = field("name");
+          if (name.empty()) throw Failure(400, "invalid tag name");
+          if (target == "/api/untag") {
+            if (!a.remove_tag(name)) throw Failure(404, "no tag named " + name);
+            out = "{\"ok\":true}";
+          } else {
+            std::string branch = field("branch");
+            if (branch.empty()) branch = branch_path;
+            if (!a.branch_exists(branch)) throw Failure(400, "no branch " + branch);
+            std::string seq_text = field("seq");
+            while (!seq_text.empty() && seq_text[0] == '@') seq_text.erase(seq_text.begin());
+            i64 seq = seq_text.empty() ? 0 : std::atoll(seq_text.c_str());
+            if (seq <= 0) {
+              auto h = a.head(branch);
+              if (!h) throw Failure(400, "branch has no snapshot");
+              seq = h->seq;
+            }
+            if (!a.snapshot_at(branch, seq))
+              throw Failure(400, branch + "@" + std::to_string(seq) + " does not exist");
+            const bool move = field("force") == "true";
+            if (!a.set_tag(name, branch, seq, move))
+              throw Failure(409, "tag " + name + " already points elsewhere");
+            out = "{\"ok\":true,\"seq\":" + std::to_string(seq) + "}";
+          }
+        } catch (const Failure& f) {
+          code = f.code == 404 ? 404 : (f.code == 409 ? 409 : 400);
+          out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
+        }
+        respond(code, out, ctype);
+        continue;
+      }
       if (target == "/api/create-branch" || target == "/api/delete-branch" ||
           target == "/api/reload") {
         std::string out;
@@ -1291,6 +1466,20 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
       ::send(cs, resp.data(), (int)resp.size(), 0);
       closesocket(cs);
       continue;
+    } else if (target == "/tags") {
+      respond(200, page_tags(a), ctype);
+    } else if (target == "/compare") {
+      respond(200, page_compare(a, branch_path), ctype);
+    } else if (target == "/search") {
+      std::string q;
+      const std::size_t k = query.find("q=");
+      if (k != std::string::npos) {
+        std::string raw = query.substr(k + 2);
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        q = url_decode(raw);
+      }
+      respond(200, page_search(a, q), ctype);
     } else if (target == "/releases") {
       respond(200, page_releases(a), ctype);
     } else if (target == "/pull-req") {

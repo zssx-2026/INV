@@ -181,6 +181,32 @@ LZ4 round-trip, base64 round-trip). `inv self-test -export <file>` writes every
 generated vector to a Markdown table — `docs/selftest.md` in this repository is
 produced that way, so the numbers in it are the numbers the binary runs.
 
+## 8.5 The web surface (`inv serve`)
+
+`inv serve` starts a single-threaded HTTP server over the archive, so the
+archive can be browsed and edited from a browser:
+
+| Route | Page |
+| --- | --- |
+| `/` | repository home: branch picker, file tree, language shares, About |
+| `/files/<path>` | file content from the head snapshot; directories list |
+| `/assets/<sha>` | raw object bytes |
+| `/history` | snapshot list of the current branch |
+| `/commit/<id>` | one snapshot with its change set against the parent |
+| `/branches` | branch table, create and delete |
+| `/tags` | every tag with the snapshot it points at, create and delete |
+| `/compare` | working tree versus the branch head (the `inv status` set) |
+| `/search?q=` | branches, commit messages and tracked paths |
+| `/releases`, `/pull-req`, `/api` | status pages and the endpoint index |
+
+The mutating endpoints are `POST /api/create-branch`, `/api/delete-branch`,
+`/api/reload`, `/api/tag` and `/api/untag`; they call the same store API the
+CLI uses, so a browser action and a command produce identical archive state.
+
+`-branch <path>` picks the branch the site opens on; without it the server
+shows the branch the workspace commits into (`/<archive name>`), then the
+first branch with a snapshot, then the root.
+
 ## 9. Packaging
 
 `installer/build.ps1` copies the payload into `dist/` and drives NSIS:
