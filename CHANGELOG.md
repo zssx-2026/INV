@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.0 — 2026-12-19
+
+### Prompt integration
+- `inv prompt` prints the prefix for the active environment (`[<name>] `, empty
+  when nothing is active) so a shell prompt can concatenate it; `-branch` adds
+  the branch (`[<name>:/dev] `).
+- `inv shell-init <powershell|bash|cmd>` prints the matching hook: a PowerShell
+  `prompt` function, or `PS1`/`PROMPT_COMMAND` for bash and zsh. cmd.exe cannot
+  substitute a command into `PROMPT`, and the command says so.
+- Existing command output is untouched.
+
 ## 0.9.0 — 2026-12-18
 
 ### Environments

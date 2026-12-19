@@ -57,6 +57,20 @@ CMD = [
         ],
     },
     {
+        "name": "prompt", "args": "",
+        "en": "Print the shell prompt prefix for the active environment",
+        "zh": "输出当前环境对应的提示符前缀",
+        "opts": [
+            ("-branch", "", "Include the branch in the prefix", "在提示符前缀中包含分支"),
+        ],
+    },
+    {
+        "name": "shell-init", "args": "<powershell|bash|cmd>",
+        "en": "Print prompt hooks for a shell",
+        "zh": "输出某个 shell 的提示符挂钩",
+        "opts": [],
+    },
+    {
         "name": "push", "args": "<url>",
         "en": "Upload the archive pack to a GitHub release",
         "zh": "把存档包上传到 GitHub release",

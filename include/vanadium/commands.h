@@ -60,6 +60,8 @@ int cmd_clone(App&, const std::vector<std::string>&);
 int cmd_fork(App&, const std::vector<std::string>&);
 int cmd_serve(App&, const std::vector<std::string>&);
 int cmd_login(App&, const std::vector<std::string>&);
+int cmd_prompt(App&, const std::vector<std::string>&);
+int cmd_shell_init(App&, const std::vector<std::string>&);
 int cmd_release(App&, const std::vector<std::string>&);
 int cmd_edit(App&, const std::vector<std::string>&);
 int cmd_download(App&, const std::vector<std::string>&);

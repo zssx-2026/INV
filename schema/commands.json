@@ -169,6 +169,39 @@
    ]
   },
   {
+   "name": "prompt",
+   "args": "",
+   "summary": {
+    "en": "Print the shell prompt prefix for the active environment",
+    "zh-cn": "输出当前环境对应的提示符前缀",
+    "tr-cn": "输出当前环境对应的提示符前缀",
+    "am-en": "Print the shell prompt prefix for the active environment"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "",
+     "summary": {
+      "en": "Include the branch in the prefix",
+      "zh-cn": "在提示符前缀中包含分支",
+      "tr-cn": "在提示符前缀中包含分支",
+      "am-en": "Include the branch in the prefix"
+     }
+    }
+   ]
+  },
+  {
+   "name": "shell-init",
+   "args": "<powershell|bash|cmd>",
+   "summary": {
+    "en": "Print prompt hooks for a shell",
+    "zh-cn": "输出某个 shell 的提示符挂钩",
+    "tr-cn": "输出某个 shell 的提示符挂钩",
+    "am-en": "Print prompt hooks for a shell"
+   },
+   "options": []
+  },
+  {
    "name": "push",
    "args": "<url>",
    "summary": {

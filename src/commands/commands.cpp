@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.9.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.10.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -1966,6 +1966,55 @@ int cmd_bench(App& app, const std::vector<std::string>&) {
   return 0;
 }
 
+/* prompt: the shell-facing prefix for the active environment. Prints nothing
+   when none is active, so a shell hook can concatenate it unconditionally. */
+int cmd_prompt(App& app, const std::vector<std::string>& args) {
+  if (has_flag(args, "-help")) {
+    print_help(app, "prompt");
+    return 0;
+  }
+  ActiveEnv cur;
+  if (!load_active(app, cur)) return 0;
+  const bool with_branch = has_flag(args, "-branch");
+  std::string out = "[" + cur.name;
+  if (with_branch && cur.branch != "/") out += ":" + cur.branch;
+  out += "] ";
+  app.ui.line(out);
+  return 0;
+}
+
+/* shell-init: prints the hook that shows `inv prompt` in a shell prompt. */
+int cmd_shell_init(App& app, const std::vector<std::string>& args) {
+  if (has_flag(args, "-help")) {
+    print_help(app, "shell-init");
+    return 0;
+  }
+  std::string shell = args.size() > 1 && !starts_with(args[1], "-") ? to_lower(args[1]) : std::string();
+  if (shell.empty()) {
+    const char* psmod = std::getenv("PSModulePath");
+    shell = psmod != nullptr ? "powershell" : "bash";
+  }
+  if (shell == "powershell" || shell == "pwsh" || shell == "ps") {
+    app.ui.line("function global:prompt {");
+    app.ui.line("  $p = ''");
+    app.ui.line("  if (Get-Command inv -ErrorAction SilentlyContinue) { $p = (& inv prompt 2>$null) -join '' }");
+    app.ui.line("  \"$p$(Get-Location)>\"");
+    app.ui.line("}");
+    return 0;
+  }
+  if (shell == "bash" || shell == "zsh") {
+    app.ui.line("# add to ~/.bashrc (or ~/.zshrc) and reopen the shell");
+    app.ui.line("_inv_prompt() { command -v inv >/dev/null 2>&1 && PS1=\"$(inv prompt 2>/dev/null)\\w> \"; }");
+    app.ui.line("PROMPT_COMMAND=\"_inv_prompt${PROMPT_COMMAND:+;$PROMPT_COMMAND}\"");
+    return 0;
+  }
+  if (shell == "cmd") {
+    app.ui.line("REM cmd.exe cannot substitute a command into PROMPT; use PowerShell or bash.");
+    return 1;
+  }
+  fail(1002, "unknown shell '" + shell + "'; use powershell, bash or cmd");
+}
+
 int cmd_completion(App& app, const std::vector<std::string>& args) {
   const bool ps = has_flag(args, "-powershell") || has_flag(args, "--powershell");
   std::string names;
@@ -2314,6 +2363,8 @@ const CmdEntry kCommands[] = {
     {"serve", cmd_serve},
     {"login", cmd_login},
     {"active", cmd_active},
+    {"prompt", cmd_prompt},
+    {"shell-init", cmd_shell_init},
     {"clear", cmd_clear},
     {"release", cmd_release},
     {"compact", cmd_compact},

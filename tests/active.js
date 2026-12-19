@@ -51,6 +51,18 @@ const run = (args, cwd) => new Promise((resolve) => {
   if (show.code !== 0 || !/Active environment:/.test(show.out) || !show.out.includes(arch.split(path.sep).pop()))
     return finish(1, 'FAIL: inv active did not report the environment: ' + show.out);
 
+  const pr = await run(['prompt']);
+  if (pr.code !== 0 || pr.out.trim() !== '[' + path.basename(arch) + ']')
+    return finish(1, 'FAIL: inv prompt prefix: ' + JSON.stringify(pr.out));
+
+  const initPs = await run(['shell-init', 'powershell']);
+  if (initPs.code !== 0 || !/function global:prompt/.test(initPs.out) || !/inv prompt/.test(initPs.out))
+    return finish(1, 'FAIL: shell-init powershell: ' + initPs.out);
+
+  const initSh = await run(['shell-init', 'bash']);
+  if (initSh.code !== 0 || !/PROMPT_COMMAND/.test(initSh.out) || !/inv prompt/.test(initSh.out))
+    return finish(1, 'FAIL: shell-init bash: ' + initSh.out);
+
   const clr = await run(['clear']);
   if (clr.code !== 0) return finish(1, 'FAIL: inv clear (exit ' + clr.code + '): ' + clr.out);
 
@@ -58,7 +70,11 @@ const run = (args, cwd) => new Promise((resolve) => {
   if (after.code !== 1 || !/No active environment|not activated/i.test(after.out))
     return finish(1, 'FAIL: active after clear (exit ' + after.code + '): ' + after.out);
 
-  finish(0, 'PASS: inv active activates an archive and inv clear forgets it');
+  const pr2 = await run(['prompt']);
+  if (pr2.code !== 0 || pr2.out.trim() !== '')
+    return finish(1, 'FAIL: prompt should be empty after clear: ' + JSON.stringify(pr2.out));
+
+  finish(0, 'PASS: inv active/prompt/shell-init/clear behave');
 })();
 
 setTimeout(() => finish(1, 'FAIL: timed out'), 30000);
