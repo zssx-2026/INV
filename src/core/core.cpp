@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <random>
 #include <sstream>
 
@@ -679,6 +680,22 @@ i64 now_ms() {
   u.LowPart = ft.dwLowDateTime;
   u.HighPart = ft.dwHighDateTime;
   return static_cast<i64>(u.QuadPart / 10000ULL) - 11644473600000LL;
+}
+
+/* Inverse of iso_time() for the "YYYY-MM-DDTHH:MM:SSZ" form we write; keeps the
+   credential age check independent of the locale. Returns 0 when unparsable. */
+i64 parse_iso(const std::string& text) {
+  int y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
+  if (std::sscanf(text.c_str(), "%4d-%2d-%2dT%2d:%2d:%2d", &y, &mo, &d, &h, &mi, &se) != 6) return 0;
+  std::tm tm{};
+  tm.tm_year = y - 1900;
+  tm.tm_mon = mo - 1;
+  tm.tm_mday = d;
+  tm.tm_hour = h;
+  tm.tm_min = mi;
+  tm.tm_sec = se;
+  const std::time_t t = _mkgmtime(&tm);
+  return t <= 0 ? 0 : static_cast<i64>(t) * 1000;
 }
 
 std::string iso_time(i64 ms) {

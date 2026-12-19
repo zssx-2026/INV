@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.0 — 2026-12-19
+
+### Credentials
+- `inv login -status` warns when a stored credential is 30 days or older
+  (`Credential for <host> is N days old; run inv login -force to renew`), using
+  the new `parse_iso()` helper.
+
+### Arguments
+- Option values are no longer counted as positionals, so `inv login -page ologin
+  <url>` validates cleanly while `inv login <a> <b>` still fails.
+
 ## 0.11.0 — 2026-12-19
 
 ### Strict arguments

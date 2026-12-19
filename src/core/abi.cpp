@@ -18,7 +18,7 @@ struct vd_context {
 
 namespace {
 
-constexpr const char* kVersion = "0.11.0";
+constexpr const char* kVersion = "0.12.0";
 constexpr const char* kAbi = "vanadium-abi-1";
 
 std::string current_dir() {

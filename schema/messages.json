@@ -1688,6 +1688,12 @@
    "zh-cn": "你可能想用：%1",
    "tr-cn": "你可能想用：%1",
    "am-en": "Did you mean: %1"
+  },
+  "login.stale": {
+   "en": "Credential for %1 is %2 days old; run inv login -force to renew",
+   "zh-cn": " %1 的凭据已保存 %2 天，建议运行 inv login -force 重新授权",
+   "tr-cn": "%1 的憑據已保存 %2 天，建議運行 inv login -force 重新授權",
+   "am-en": "Credential for %1 is %2 days old; run inv login -force to renew"
   }
  }
 }

@@ -314,8 +314,15 @@ int cmd_login(App& app, const std::vector<std::string>& args) {
       const std::string who = c.user.empty() ? std::string("(unknown)") : c.user;
       if (c.saved_at.empty()) {
         app.ui.line(msgf2("login.status_in", c.host, who));
-      } else {
-        app.ui.line(msgf3("login.status_in_at", c.host, who, c.saved_at));
+        continue;
+      }
+      app.ui.line(msgf3("login.status_in_at", c.host, who, c.saved_at));
+      const i64 saved = parse_iso(c.saved_at);
+      if (saved > 0) {
+        const i64 days = (now_ms() - saved) / 86400000;
+        if (days >= 30) {
+          app.ui.line("  " + msgf2("login.stale", c.host, std::to_string(days)));
+        }
       }
     }
     return 0;

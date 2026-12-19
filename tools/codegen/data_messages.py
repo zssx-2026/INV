@@ -252,6 +252,8 @@ MSG = [
     ("login.status_in", "Signed in to %1 as %2", "已登录 %1，账号 %2"),
     ("login.status_in_at", "Signed in to %1 as %2 — credential saved %3",
      "已登录 %1，账号 %2 —— 凭据保存于 %3"),
+    ("login.stale", "Credential for %1 is %2 days old; run inv login -force to renew",
+     "%1 的凭据已保存 %2 天，建议运行 inv login -force 重新授权"),
     ("login.status_out", "Not signed in to %1", "尚未登录 %1"),
     ("login.token_hint", "Paste the GitHub token for %1", "请粘贴 %1 的 GitHub 令牌"),
     ("login.token_hint_empty", "No token on stdin and INV_TOKEN is unset",

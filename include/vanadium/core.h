@@ -123,6 +123,7 @@ u64 free_space(const std::string& p);
 /* ---------- time / misc ---------- */
 i64 now_ms();
 std::string iso_time(i64 ms);
+i64 parse_iso(const std::string& text);
 std::string human_duration(i64 ms);
 std::string human_size(u64 bytes);
 std::string hex_encode(const std::string& raw);

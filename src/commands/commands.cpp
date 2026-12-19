@@ -22,7 +22,7 @@
 
 namespace vd {
 
-const char* kVersion = "0.11.0";  /* external linkage (no static/anon): cmd_update reads it */
+const char* kVersion = "0.12.0";  /* external linkage (no static/anon): cmd_update reads it */
 
 namespace {
 
@@ -2380,6 +2380,23 @@ std::vector<std::string> accepted_flags(int cmd_index) {
   return flags;
 }
 
+/* Flags that consume the next token, so "-page ologin" is not two positionals. */
+bool flag_takes_value(int cmd_index, const std::string& flag) {
+  for (int i = 0; i < gen::command_option_count(cmd_index); ++i) {
+    const char* f = gen::command_option_flag(cmd_index, i);
+    if (f == nullptr || flag != f) continue;
+    const char* a = gen::command_option_arg(cmd_index, i);
+    return a != nullptr && *a != ' ';
+  }
+  for (int i = 0; i < gen::command_option_count(-1); ++i) {
+    const char* f = gen::command_option_flag(-1, i);
+    if (f == nullptr || flag != f) continue;
+    const char* a = gen::command_option_arg(-1, i);
+    return a != nullptr && *a != ' ';
+  }
+  return false;
+}
+
 /* Closest candidates for an unknown token, best first, capped for readability. */
 std::string suggest(const std::string& token, const std::vector<std::string>& pool) {
   std::vector<std::pair<int, std::string>> scored;
@@ -2563,7 +2580,10 @@ int dispatch(App& app, const std::vector<std::string>& args) {
         for (const auto& f : flags) {
           if (f == base) { known = true; break; }
         }
-        if (known) continue;
+        if (known) {
+          if (eq == std::string::npos && flag_takes_value(gi, base)) ++i;
+          continue;
+        }
         /* Unknown option: name the command, the offender and the near misses. */
         std::string detail = suggest(base, flags);
         Failure f;
