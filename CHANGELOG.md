@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.0.0 — 2026-12-19
+
+Version 1.0 is the first release with a stability promise: the command surface,
+the archive format and the kernel ABI are frozen for the 1.x line
+(`docs/stability.md`).
+
+### Everything 1.0 ships
+- **Snapshots and branches**: `init`, `add`/`reg`, `status`, `diff`, `log`,
+  `rb`, `clone`, `fork`, `list`, `search`, `rm`, `unreg`, `name`, `compact`,
+  `gc`, `verify`, `report`, `bench`, `self-test`.
+- **Labels**: `tag` creates, moves (`-force`) and deletes snapshot tags;
+  `log -tags` shows them; tags live in `.inv/meta.json`.
+- **Export**: `export` writes a snapshot to a directory or one ustar file
+  (`-tar`) without moving the branch head; `-force` overwrites.
+- **History filters**: `log -since`/`-until` accept `@seq` or a date, `-grep`
+  filters messages, `-stat` and `-oneline` shape the output.
+- **Ignore rules**: `.invignore` with globs, directory forms and `!` negation,
+  honoured by `status`, `diff`, `add` and the diff baseline; managed with
+  `inv ignore`.
+- **Accounts**: Infinity-account browser sign-in with a loopback callback,
+  `login -status`/`-logout`/`-force`/`-page`, token via stdin or `INV_TOKEN`,
+  `whoami` (with `-all` and `-json`), stale-credential warning.
+- **Remote work**: `push`, `pull`, `clone`, `release` over the GitHub and Gitee
+  APIs, `download` with 1–16 parallel ranges and digest verification.
+- **Web surface**: `serve` with the repository home, file browser, history,
+  commit view, branches, tags, compare, search and the JSON API.
+- **Shell integration**: `prompt` and `shell-init powershell|bash|cmd` for a
+  `[name] ` prompt prefix.
+- **Strict arguments**: unknown options, extra positionals and unknown commands
+  fail with a did-you-mean list instead of guessing.
+- **Documentation**: 3.9 MB shipped manual — architecture, format, ignore,
+  operations, troubleshooting, stability, plus generated references for
+  commands, messages, error codes, HTTP tables, protocol codecs, Unicode
+  coverage and all 20,000 self-test vectors.
+
 ## 0.18.0 — 2026-12-19
 
 ### Web interface

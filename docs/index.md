@@ -15,6 +15,7 @@ with [architecture](architecture.md) if you want to change it.
 | [format](format.md) | byte-level archive format: `meta.json`, registration records, `head.json`, `history.jsonl`, objects |
 | [architecture](architecture.md) | layers, startup path, store, transport, code generation, packaging, tests |
 | [ignore](ignore.md) | `.invignore`: pattern syntax, re-inclusion, what is always ignored |
+| [stability](stability.md) | what 1.x freezes: command surface, archive format, kernel ABI, exit codes |
 | [troubleshooting](troubleshooting.md) | symptom → cause → fix for the failures people actually hit |
 | [messages](messages.md) | the whole message catalogue in four languages (generated) |
 | [errors](errors.md) | every numeric error code and its text (generated) |

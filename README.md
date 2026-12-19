@@ -12,6 +12,12 @@ large native **kernel** named **Vanadium**.
 
 Installer: NSIS (`inv-setup-<version>.exe`).
 
+**1.0** is the first release with a stability promise: the command surface in
+`docs/commands.md`, the archive format in `docs/format.md` and the kernel ABI
+(`vanadium-abi-1`) are frozen for the 1.x line. Archives written by 1.0 are
+readable by every later 1.x build, and the CLI will not silently repurpose an
+existing flag.
+
 ## Signing in
 
 `inv login` signs in with an Infinity account and stores the credential used for
