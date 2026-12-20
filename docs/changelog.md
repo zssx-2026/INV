@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.0 — 2026-12-20
+
+### Web: seeing what changed
+- The `/compare` page renders an inline line diff for each modified text file
+  (up to 20 files, 64 KiB each): unchanged head and tail are folded, removed
+  and added lines are coloured with line numbers.
+- `GET /api/diff` returns `{branch, changes:[{status, path, size, sha}]}` for
+  scripts and for the page itself.
+- `tests/serve.js` asserts the diff rows and the endpoint.
+
 ## 1.4.1 — 2026-12-20
 
 ### Options

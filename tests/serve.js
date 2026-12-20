@@ -106,6 +106,16 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (search.status !== 200 || !/a\.txt/.test(search.body))
     return finish(1, 'FAIL: /search did not find the file');
 
+  const inlineDiff = await get('/compare');
+  if (!/class="dl (add|del)"/.test(inlineDiff.body))
+    return finish(1, 'FAIL: /compare has no inline diff rows');
+
+  const apiDiff = await get('/api/diff');
+  if (apiDiff.status !== 200) return finish(1, 'FAIL: /api/diff status ' + apiDiff.status);
+  let diffDoc;
+  try { diffDoc = JSON.parse(apiDiff.body); } catch (e) { return finish(1, 'FAIL: /api/diff is not JSON'); }
+  if (!Array.isArray(diffDoc.changes) || !diffDoc.changes.some((c) => c.path === 'a.txt'))
+    return finish(1, 'FAIL: /api/diff missed the modified file');
   const blob = await get('/blob?branch=/' + path.basename(arch) + '&seq=1&path=a.txt');
   if (blob.status !== 200 || !/hello/.test(blob.body))
     return finish(1, 'FAIL: /blob did not show the snapshot content');

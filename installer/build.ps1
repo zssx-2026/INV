@@ -76,7 +76,18 @@ if (-not $Makensis -or -not (Test-Path -LiteralPath $Makensis)) {
 Write-Log INFO ('makensis  : ' + $Makensis)
 
 if (-not $DryRun) {
-  $payload = @(
+  # The data payload is a copy of the repository data directory. Recreate it when a
+# clean workspace left it missing or empty, so a fresh checkout can be packaged.
+$repoData = Join-Path $root 'data'
+$distData = Join-Path $SrcDir 'data'
+$dataFiles = @()
+if (Test-Path -LiteralPath $distData) { $dataFiles = @(Get-ChildItem -LiteralPath $distData -Force -ErrorAction SilentlyContinue) }
+if ($dataFiles.Count -eq 0 -and (Test-Path -LiteralPath $repoData)) {
+  Copy-Item -LiteralPath $repoData -Destination $distData -Recurse -Force
+  Write-Log INFO 'seeded payload data from the repository data directory'
+}
+
+$payload = @(
     @{ Path = (Join-Path $SrcDir 'inv.exe');                   Kind = 'file' },
     @{ Path = (Join-Path $SrcDir 'vanadium.dll');              Kind = 'file' },
     @{ Path = (Join-Path $SrcDir 'java\vanadium-report.jar');  Kind = 'file' },

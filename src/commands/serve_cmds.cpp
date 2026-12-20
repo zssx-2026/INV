@@ -491,6 +491,53 @@ std::string page_tags(const Archive& a) {
   return page_shell("Tags", "Tags", inner);
 }
 
+/* Line-level view of one modified file: common prefix and suffix are folded
+   away, the middle is shown as removed and added lines with line numbers. */
+std::string diff_lines_html(const std::string& before, const std::string& after) {
+  const auto split = [](const std::string& text) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (const char c : text) {
+      if (c == '\n') {
+        out.push_back(cur);
+        cur.clear();
+      } else if (c != '\r') {
+        cur += c;
+      }
+    }
+    if (!cur.empty()) out.push_back(cur);
+    return out;
+  };
+  const std::vector<std::string> a = split(before);
+  const std::vector<std::string> b = split(after);
+  std::size_t head = 0;
+  while (head < a.size() && head < b.size() && a[head] == b[head]) ++head;
+  std::size_t tail = 0;
+  while (tail < a.size() - head && tail < b.size() - head &&
+         a[a.size() - 1 - tail] == b[b.size() - 1 - tail]) {
+    ++tail;
+  }
+  std::string html;
+  if (head > 0) {
+    html += "<div class=\"dl ctx\">   " + std::to_string(head) + " unchanged line" +
+            (head == 1 ? "" : "s") + "</div>";
+  }
+  const auto row = [](const char sign, std::size_t no, const std::string& text) {
+    const char* cls = sign == '+' ? "add" : (sign == '-' ? "del" : "ctx");
+    return std::string("<div class=\"dl ") + cls + "\">" + sign + " " +
+           std::to_string(no) + "  " + html_escape(text) + "</div>";
+  };
+  for (std::size_t i = head; i < a.size() - tail; ++i) html += row('-', i + 1, a[i]);
+  for (std::size_t i = head; i < b.size() - tail; ++i) html += row('+', i + 1, b[i]);
+  if (tail > 0) {
+    html += "<div class=\"dl ctx\">   " + std::to_string(tail) + " unchanged line" +
+            (tail == 1 ? "" : "s") + "</div>";
+  }
+  if (html.empty()) html = "<div class=\"dl ctx\">   no textual difference</div>";
+  return html;
+}
+
+
 /* Working tree versus the branch head: the same change set `inv status` prints. */
 std::string page_compare(Archive& a, const std::string& branch_path) {
   std::vector<std::string> deleted;
@@ -513,6 +560,31 @@ std::string page_compare(Archive& a, const std::string& branch_path) {
   if (changed.empty() && deleted.empty())
     inner += "<tr><td class=\"muted\">Working tree matches the head snapshot.</td><td></td><td></td></tr>";
   inner += "</table>";
+  /* Modified text files get an inline diff, so the page answers "what
+     changed" without leaving the browser. */
+  {
+    std::size_t shown = 0;
+    for (const auto& e : changed) {
+      if (e.dir || added.count(e.path)) continue;
+      if (shown >= 20 || e.size > 65536) continue;
+      auto head = a.head(branch_path);
+      if (!head) continue;
+      const Entry* old = nullptr;
+      for (const auto& h : head->entries) {
+        if (h.path == e.path) { old = &h; break; }
+      }
+      if (old == nullptr) continue;
+      std::string before, after;
+      a.objects().get(old->sha, before);
+      std::string disk;
+      if (!fs::read_file_opt(fs::join(a.root(), e.path), disk)) continue;
+      after = disk;
+      inner += "<details class=\"difflist\"><summary>" + html_escape(e.path) +
+               "</summary><div class=\"diffbox\">" + diff_lines_html(before, after) +
+               "</div></details>";
+      ++shown;
+    }
+  }
   inner += "<h2 style=\"margin-top:18px\">Commit from the browser</h2>";
   inner += "<p><input id=\"msg\" placeholder=\"Snapshot message\" size=\"60\"> ";
   inner += "<button class=\"btn\" onclick=\"doCommit()\">Commit</button></p>";
@@ -1373,6 +1445,32 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         return v;
       };
       ctype = "application/json";
+      if (target == "/api/diff") {
+        std::vector<std::string> deleted;
+        std::set<std::string> added;
+        const auto changed = a.scan_working_tree(a.root(), &deleted, &added);
+        Json out = Json::object();
+        out.set("branch", Json(branch_path));
+        Json arr = Json::array();
+        for (const auto& e : changed) {
+          if (e.dir) continue;
+          Json item = Json::object();
+          item.set("status", Json(added.count(e.path) ? "A" : "M"));
+          item.set("path", Json(e.path));
+          item.set("size", Json(static_cast<i64>(e.size)));
+          item.set("sha", Json(e.sha));
+          arr.push(item);
+        }
+        for (const auto& d : deleted) {
+          Json item = Json::object();
+          item.set("status", Json("D"));
+          item.set("path", Json(d));
+          arr.push(item);
+        }
+        out.set("changes", arr);
+        respond(200, out.dump(2), "application/json");
+        continue;
+      }
       if (target == "/api/commit") {
         std::string out;
         int code = 200;
@@ -1470,6 +1568,34 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
       continue;
     }
     if (target.empty()) target = "/";
+
+    /* /api/diff: the working-tree change set as JSON (GET). */
+    if (target == "/api/diff") {
+      std::vector<std::string> deleted_paths;
+      std::set<std::string> added_paths;
+      const auto work_changes = a.scan_working_tree(a.root(), &deleted_paths, &added_paths);
+      Json out = Json::object();
+      out.set("branch", Json(branch_path));
+      Json arr = Json::array();
+      for (const auto& e : work_changes) {
+        if (e.dir) continue;
+        Json item = Json::object();
+        item.set("status", Json(added_paths.count(e.path) ? "A" : "M"));
+        item.set("path", Json(e.path));
+        item.set("size", Json(static_cast<i64>(e.size)));
+        item.set("sha", Json(e.sha));
+        arr.push(item);
+      }
+      for (const auto& d : deleted_paths) {
+        Json item = Json::object();
+        item.set("status", Json("D"));
+        item.set("path", Json(d));
+        arr.push(item);
+      }
+      out.set("changes", arr);
+      respond(200, out.dump(2), "application/json");
+      continue;
+    }
 
     /* 1) /assets/<sha> raw object link (works in every mode but -nopage). */
     if (starts_with(target, "/assets/")) {
