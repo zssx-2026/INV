@@ -1233,6 +1233,77 @@ bool pick_setup(const Json& rel, const std::string& best_of_flags, bool only_ofc
   return !version->empty();
 }
 
+/* Version out of a release tag: "v1.3.0" and "inv-1.3.0" both mean 1.3.0. */
+std::string version_from_tag(const std::string& tag) {
+  std::string v = tag;
+  if (v.rfind("inv-", 0) == 0) v = v.substr(4);
+  else if (!v.empty() && v[0] == 'v') v = v.substr(1);
+  if (v.empty()) return std::string();
+  for (const char c : v) {
+    if ((c >= '0' && c <= '9') || c == '.' || c == '-') continue;
+    return std::string();
+  }
+  return v;
+}
+
+/* Newest published release of the channel, not "the release of this version":
+   update has to find something NEWER than what is installed. Falls back to the
+   tag lookup when the host refuses to list (older Gitee mirrors). */
+UpdateRelease fetch_latest(App& app, const std::string& host, const std::string& owner,
+                           const std::string& repo, const std::vector<std::string>& args) {
+  UpdateRelease out;
+  out.host = host;
+  out.owner = owner;
+  out.repo = repo;
+  out.slug = owner + "/" + repo;
+  try {
+    remote::Github gh = github_for(app, host);
+    Json all = gh.list_releases(owner, repo, 30);
+    if (all.is_array()) {
+      Json best;
+      std::string best_ver;
+      for (std::size_t i = 0; i < all.size(); ++i) {
+        const Json& r = all[i];
+        if (r["draft"].as_bool(false)) continue;
+        const bool pre = r["prerelease"].as_bool(false);
+        if (pre && !has_flag(args, "-opre")) continue;
+        const std::string t = r["tag_name"].as_string_or("");
+        const std::string ver = version_from_tag(t);
+        if (ver.empty()) continue;
+        if (best_ver.empty() || version_cmp(ver, best_ver) > 0) {
+          best = r;
+          best_ver = ver;
+        }
+      }
+      if (best.is_object()) {
+        out.rel = best;
+        return out;
+      }
+      out.rel = Json::object();
+      return out;
+    }
+  } catch (const Failure& f) {
+    out.error = f.message;
+    return out;
+  }
+  /* Listing failed: try the two tag spellings a release may carry. */
+  for (const std::string& tag : {std::string("v") + std::string(kVersion),
+                                 std::string("inv-") + std::string(kVersion)}) {
+    try {
+      remote::Github gh = github_for(app, host);
+      Json rel = gh.get_release(owner, repo, tag);
+      if (rel.is_object() && rel.contains("assets")) {
+        out.rel = rel;
+        return out;
+      }
+    } catch (const Failure& f) {
+      out.error = f.message;
+    }
+  }
+  return out;
+}
+
+
 int cmd_update(App& app, const std::vector<std::string>& args) {
   const i64 started = now_ms();
   const bool check_only = has_flag(args, "-check");
@@ -1275,7 +1346,10 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
   app.ui.clear_status();
   app.ui.line("Searching for update.");
 
-  const std::string channel_repo = "zssx-2026/Infinity-Vanade";
+  /* The channel is the repository the releases are actually published to,
+     not an older mirror name: a wrong slug made update answer 404 for the
+     version it was looking for. */
+  const std::string channel_repo = "zssx-2026/Vanadium";
   std::string owner = channel_repo, repo = channel_repo;
   {
     const std::size_t slash = channel_repo.find('/');
@@ -1286,10 +1360,15 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
      elsewhere -> github first. The first source that yields an installer is
      used; a failing source prints its own error before the next one runs. */
   const bool cn = prefer_gitee(app, args);
-  const std::string gh_owner = "zssx-2026", gh_repo = "Infinity-Vanade";
-  const std::string gitee_owner = "zssx2026", gitee_repo = "Infinity-Vanade";
-  const std::string tag = "inv-" + std::string(kVersion);
+  /* The GitHub channel must be a PUBLIC repository: update runs on machines
+     that hold no credential, and a private channel answers 404 anonymously. */
+  const std::string gh_owner = "zssx-2026", gh_repo = "Vanadium";
+  const std::string gitee_owner = "zssx2026", gitee_repo = "Vanadium";
   std::vector<std::string> order;
+  /* Only probe a host that can answer: a private mirror without a credential
+     answers 404, which is noise for the caller rather than a real failure. */
+  const bool have_gitee_token = !remote::load_token("gitee.com").empty();
+  const bool have_gh_token = !remote::load_token("github.com").empty();
   order.push_back(cn ? "gitee.com" : "github.com");
   order.push_back(cn ? "github.com" : "gitee.com");
   if (has_flag(args, "-gitee")) { order.clear(); order.push_back("gitee.com"); }
@@ -1300,9 +1379,13 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
   for (std::size_t oi = 0; oi < order.size(); ++oi) {
     const std::string host = order[oi];
     const bool is_gitee = host == "gitee.com";
+    if (!has_flag(args, "-gitee") && !has_flag(args, "-gh")) {
+      if (is_gitee && !have_gitee_token) continue;
+      if (!is_gitee && !have_gh_token && oi > 0) continue;
+    }
     const std::string owner = is_gitee ? gitee_owner : gh_owner;
     const std::string repo = is_gitee ? gitee_repo : gh_repo;
-    UpdateRelease got = fetch_source(app, host, owner, repo, tag, args);
+    UpdateRelease got = fetch_latest(app, host, owner, repo, args);
     if (!got.error.empty()) {
       app.ui.line("[" + host + "] " + got.error);
       continue;
@@ -1320,6 +1403,12 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
     have_release = true;
     if (oi > 0) app.ui.line("Switched to " + host + ".");
     break;
+  }
+  if (have_release && version_cmp(best_version, std::string(kVersion)) <= 0) {
+    /* The newest published build is not newer than this one. */
+    app.ui.line("inv " + std::string(kVersion) + " is up to date (channel: " + rel_host +
+                ", newest " + best_version + ").");
+    return 0;
   }
   if (!have_release) {
     app.ui.error(4014, msg("clone.no_pack"));
@@ -1375,8 +1464,8 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
     /* fail over to the other host: same release name, other mirror */
     const std::string alt_host = rel_host == "gitee.com" ? "github.com" : "gitee.com";
     const bool alt_gitee = alt_host == "gitee.com";
-    UpdateRelease alt = fetch_source(app, alt_host, alt_gitee ? gitee_owner : gh_owner,
-                                     alt_gitee ? gitee_repo : gh_repo, tag, args);
+    UpdateRelease alt = fetch_latest(app, alt_host, alt_gitee ? gitee_owner : gh_owner,
+                                     alt_gitee ? gitee_repo : gh_repo, args);
     std::string av, au, an;
     if (!alt.error.empty()) {
       app.ui.line("[" + alt_host + "] " + alt.error);
@@ -1391,7 +1480,7 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
       else if (app.ui.cancelled()) { app.ui.line(msg("ui.cancelled")); return 130; }
     }
     if (!ok) {
-      app.ui.error(4016, "Download failed: " + tag + " from gitee.com and github.com");
+      app.ui.error(4016, "Download failed: " + best_version + " from gitee.com and github.com");
       return 1;
     }
   }

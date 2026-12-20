@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.0 — 2026-12-20
+
+### `inv update` actually updates
+- The update channel was pinned to `zssx-2026/Infinity-Vanade` and
+  `zssx2026/Infinity-Vanade`, repositories that do not exist, and it looked up
+  **the tag of the installed version** instead of a newer one — so every run
+  ended in `HTTP 404` or "no installer asset in the release channel".
+- It now lists the channel's releases, skips drafts and prereleases, picks the
+  highest semantic version, understands both `v1.3.0` and `inv-1.3.0` tags, and
+  only installs when that version is newer than the running one
+  (`inv X is up to date (channel: …)` otherwise).
+- The GitHub channel is the public `zssx-2026/Vanadium` repository, so a machine
+  with no stored credential can check for updates; the Gitee mirror
+  (`zssx2026/Vanadium`) is used when a token is present.
+- The mirror fail-over after a failed download uses the same lookup.
+
 ## 1.3.0 — 2026-12-19
 
 ### Web: browsing a snapshot
