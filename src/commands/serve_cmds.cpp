@@ -263,12 +263,27 @@ std::string page_home(const Archive& a, const std::string& branch_path,
            tab("/api", "API", false);
   inner += "</div>";
 
-  /* Branch bar. */
-  inner += "<p style=\"margin:14px 0 0\"><span class=\"badge\">" +
-           html_escape(branch_path == "/" ? "main" : branch_path.substr(1)) + "</span> " +
+  /* Branch bar: a real picker, so switching branches works in the browser. */
+  std::string picker =
+      "<form method=\"get\" action=\"/\" style=\"display:inline;margin:0\">"
+      "<select name=\"branch\" onchange=\"this.form.submit()\" class=\"branchpick\">";
+  for (const auto& b : branches) {
+    if (b.is_node) continue;
+    const std::string label = b.path == "/" ? std::string("main") : b.path.substr(1);
+    picker += "<option value=\"" + html_escape(b.path) + "\"" +
+              (b.path == branch_path ? " selected" : "") + ">" + html_escape(label) + "</option>";
+  }
+  picker += "</select></form>";
+  inner += "<p style=\"margin:14px 0 0\">" + picker + " " +
            std::to_string(branches.size()) + " Branch" + (branches.size() == 1 ? "" : "es") +
            " &middot; " + std::to_string(hist.size()) + " Commit" + (hist.size() == 1 ? "" : "s") +
-           " &middot; " + human_size(total_bytes) + "</p>";
+           " &middot; " + human_size(total_bytes);
+  if (!hist.empty()) {
+    for (const auto& t : a.tags_at(branch_path, hist.front().seq)) {
+      inner += " <span class=\"badge tagbadge\">" + html_escape(t) + "</span>";
+    }
+  }
+  inner += "</p>";
 
   /* Latest commit strip. */
   if (!hist.empty()) {
@@ -1682,7 +1697,33 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
       continue;
     }
     if (target == "/") {
-      respond(200, page_home(a, branch_path, entries), ctype);
+      /* ?branch=<path> switches the page to another branch without restarting. */
+      std::string show_branch = branch_path;
+      const std::size_t bk = query.find("branch=");
+      if (bk != std::string::npos) {
+        std::string raw = query.substr(bk + 7);
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        const std::string want = url_decode(raw);
+        if (!want.empty() && a.find(want)) show_branch = want;
+      }
+      std::vector<ServeEntry> shown;
+      if (show_branch == branch_path) {
+        shown = entries;
+      } else {
+        auto h = a.head(show_branch);
+        if (h) {
+          for (const auto& e : h->entries) {
+            ServeEntry se;
+            se.path = e.path;
+            se.dir = e.dir;
+            se.size = e.size;
+            se.sha = e.sha;
+            shown.push_back(se);
+          }
+        }
+      }
+      respond(200, page_home(a, show_branch, shown), ctype);
     } else if (custom_route.count(target)) {
       /* custom page: redirect to its site path (spec L568/L700). */
       std::string resp = "HTTP/1.1 302 Found\r\nLocation: " + custom_route[target] +

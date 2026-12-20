@@ -1353,7 +1353,7 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
   /* The channel is the repository the releases are actually published to,
      not an older mirror name: a wrong slug made update answer 404 for the
      version it was looking for. */
-  const std::string channel_repo = "zssx-2026/Vanadium";
+  const std::string channel_repo = "zssx-2026/INV";
   std::string owner = channel_repo, repo = channel_repo;
   {
     const std::size_t slash = channel_repo.find('/');
@@ -1366,7 +1366,7 @@ int cmd_update(App& app, const std::vector<std::string>& args) {
   const bool cn = prefer_gitee(app, args);
   /* The GitHub channel must be a PUBLIC repository: update runs on machines
      that hold no credential, and a private channel answers 404 anonymously. */
-  const std::string gh_owner = "zssx-2026", gh_repo = "Vanadium";
+  const std::string gh_owner = "zssx-2026", gh_repo = "INV";
   const std::string gitee_owner = "zssx2026", gitee_repo = "Vanadium";
   std::vector<std::string> order;
   /* Only probe a host that can answer: a private mirror without a credential

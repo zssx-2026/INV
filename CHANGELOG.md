@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.7.0 — 2026-12-20
+
+### Web: branch switching
+- The repository page has a real branch picker instead of a static badge:
+  `/?branch=<path>` re-renders the file tree for that branch, so browsing does
+  not need a server restart or a CLI round trip.
+- The branch bar shows the tags pointing at the branch head.
+
+### Releases move to the INV repository
+- The CLI is `inv`; `Vanadium` is the kernel. Releases of the CLI now belong to
+  `zssx-2026/INV`, and `inv update` reads that channel: the INSTALLED product and
+  the KERNEL are no longer published under the same name.
+
 ## 1.6.0 — 2026-12-20
 
 ### JSON diagnostics
