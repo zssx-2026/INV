@@ -17,6 +17,9 @@ else()
   # (nasm rejects them as unknown warning names).
   add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-Wall> $<$<COMPILE_LANGUAGE:C,CXX>:-Wextra>
                       $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-parameter>)
+  # Older MinGW headers default to a pre-Vista target, where GetTickCount64
+  # and friends are not declared; pin the target to Windows 10 everywhere.
+  add_compile_definitions(_WIN32_WINNT=0x0A00 WINVER=0x0A00)
 endif()
 
 # ---- optional NASM acceleration (CRC-64 slicing-by-8) ----
@@ -61,7 +64,14 @@ set(VD_CORE_SOURCES
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/ologin.cpp"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/core/remote/host.cpp")
 
-add_library(vd_core STATIC ${VD_CORE_SOURCES} $<TARGET_OBJECTS:vd_asm>)
+# The assembly accelerator is optional: without nasm there is no vd_asm target,
+# and referencing it unconditionally aborted the configure step with
+# "Objects of target vd_asm referenced but no such target exists".
+if(VD_HAVE_CRC64_ASM)
+  add_library(vd_core STATIC ${VD_CORE_SOURCES} $<TARGET_OBJECTS:vd_asm>)
+else()
+  add_library(vd_core STATIC ${VD_CORE_SOURCES})
+endif()
 target_include_directories(vd_core PUBLIC
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/src/gen")

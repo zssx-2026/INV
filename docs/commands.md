@@ -630,6 +630,7 @@ inv tag [name] [seq]
 | `-d` | <name> | Delete the tag | 删除该标签 |
 | `-branch` | <name> | Branch the tag belongs to, defaults to the current one | 标签所属分支，默认为当前分支 |
 | `-force` | — | Move an existing tag to another snapshot | 把已有标签移动到别的快照 |
+| `-json` | — | Print the tags as JSON | 以 JSON 输出标签 |
 
 ```text
 $ inv tag -help
@@ -638,6 +639,7 @@ usage: inv tag [name] [seq] [options]
   -d <name>             Delete the tag
   -branch <name>        Branch the tag belongs to, defaults to the current one
   -force                Move an existing tag to another snapshot
+  -json                 Print the tags as JSON
 ```
 
 ---
@@ -1094,12 +1096,17 @@ inv doctor
 | 繁體中文 | 診斷環境、設置與存檔健康狀態 |
 | English (US) | Diagnose environment, settings and archive health |
 
-This command takes no options of its own (the global options still apply).
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-json` | — | Print the diagnosis as JSON | 以 JSON 输出诊断 |
 
 ```text
 $ inv doctor -help
 doctor - Diagnose environment, settings and archive health
 usage: inv doctor [options]
+  -json                 Print the diagnosis as JSON
 ```
 
 ---

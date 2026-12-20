@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.6.0 — 2026-12-20
+
+### JSON diagnostics
+- `inv tag -json` prints the tags of the branch as an array of
+  `{name, branch, seq, id, time, message}`.
+- `inv doctor -json` prints the same diagnosis rows the text output shows —
+  paths, free disk, language, self-test/command/error counts, Unicode and
+  protocol counters, transport backend — plus the stored sign-ins, so a bug
+  report or a CI gate can read it without scraping columns.
+- `tests/json-doctor.js` covers both.
+
+### Build
+- `CMakeLists.txt` no longer aborts when nasm is absent (the `vd_asm` object
+  target is referenced only when it exists) and pins `_WIN32_WINNT=0x0A00`, so
+  an older MinGW whose headers default to a pre-Vista target still declares
+  `GetTickCount64` and the rest of the modern API.
+- `tls.cpp` and `socket.cpp` no longer depend on the newest SDK spellings: the
+  ALPN blob layout, `SCH_USE_STRONG_CRYPTO`, `SP_PROT_TLS1_2_CLIENT` and
+  `SECBUFFER_APPLICATION_PROTOCOLS` are defined locally when the SDK omits
+  them, and the mixed `addrinfo` spellings are bridged with a cast. The kernel
+  now also builds with GCC 9.3 (MinGW-w64 7.0) with every self-test passing
+  (20006 checks, 0 failed).
+
 ## 1.5.0 — 2026-12-20
 
 ### Web: seeing what changed

@@ -180,7 +180,8 @@ std::vector<Endpoint> resolve_host(const std::string& host, int port, int timeou
   }
 
   std::vector<Endpoint> addrs;
-  for (ADDRINFOEXW* it = result; it; it = it->ai_next) {
+  /* This mingw-w64 declares ai_next as struct addrinfoexW*, so the link is cast. */
+  for (ADDRINFOEXW* it = result; it; it = reinterpret_cast<ADDRINFOEXW*>(it->ai_next)) {
     if (!it->ai_addr || it->ai_addrlen == 0) continue;
     if (it->ai_addr->sa_family != AF_INET && it->ai_addr->sa_family != AF_INET6) continue;
     Endpoint ep;

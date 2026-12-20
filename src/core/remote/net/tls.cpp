@@ -17,6 +17,29 @@
 
 #include "socket.h"
 
+/* Schannel constants and ALPN blob layouts. Older mingw-w64 headers miss the
+   constants and even define SEC_APPLICATION_PROTOCOLS as a macro, so the blob
+   types below are spelled independently of the SDK. The numbers are the
+   stable Windows ones (SECBUFFER_APPLICATION_PROTOCOLS = 0x20, ALPN = 0x15). */
+#ifndef SCH_USE_STRONG_CRYPTO
+#define SCH_USE_STRONG_CRYPTO 0x00400000
+#endif
+#ifndef SP_PROT_TLS1_2_CLIENT
+#define SP_PROT_TLS1_2_CLIENT 0x00000800
+#endif
+#ifndef SECBUFFER_APPLICATION_PROTOCOLS
+#define SECBUFFER_APPLICATION_PROTOCOLS 0x20
+#endif
+struct VdAlpnList {
+  unsigned long proto_nego_ext;   /* SecApplicationProtocolNegotiationExt_ALPN */
+  unsigned short protocol_list_size;
+  unsigned char protocol_list[1];
+};
+struct VdAlpnProtocols {
+  unsigned long protocol_lists_size;
+  VdAlpnList protocol_lists[1];
+};
+
 namespace vd::remote::net {
 namespace {
 
@@ -68,17 +91,15 @@ CredHandle& client_credential() {
 
 /* SEC_APPLICATION_PROTOCOLS blob for ALPN: one length prefixed protocol name. */
 std::vector<char> build_alpn(const std::string& protocol) {
-  std::vector<char> blob(sizeof(SEC_APPLICATION_PROTOCOLS) + protocol.size(), 0);
-  auto* head = reinterpret_cast<SEC_APPLICATION_PROTOCOLS*>(blob.data());
-  head->ProtocolListsSize =
-      static_cast<ULONG>(sizeof(SEC_APPLICATION_PROTOCOL_LIST) + protocol.size());
-  auto* list = reinterpret_cast<SEC_APPLICATION_PROTOCOL_LIST*>(head->ProtocolLists);
-  /* SecApplicationProtocolNegotiationExt_ALPN; spelled numerically because the
-     mingw sspi.h enum is not usable in a preprocessor test. */
-  list->ProtoNegoExt = static_cast<SEC_APPLICATION_PROTOCOL_NEGOTIATION_EXT>(2);
-  list->ProtocolListSize = static_cast<USHORT>(protocol.size() + 1);
-  list->ProtocolList[0] = static_cast<BYTE>(protocol.size());
-  std::memcpy(&list->ProtocolList[1], protocol.data(), protocol.size());
+  std::vector<char> blob(sizeof(VdAlpnProtocols) + protocol.size(), 0);
+  auto* head = reinterpret_cast<VdAlpnProtocols*>(blob.data());
+  head->protocol_lists_size =
+      static_cast<unsigned long>(sizeof(VdAlpnList) + protocol.size());
+  auto* list = reinterpret_cast<VdAlpnList*>(head->protocol_lists);
+  list->proto_nego_ext = 2;   /* SecApplicationProtocolNegotiationExt_ALPN */
+  list->protocol_list_size = static_cast<unsigned short>(protocol.size() + 1);
+  list->protocol_list[0] = static_cast<unsigned char>(protocol.size());
+  std::memcpy(&list->protocol_list[1], protocol.data(), protocol.size());
   return blob;
 }
 
