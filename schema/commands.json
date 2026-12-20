@@ -740,6 +740,16 @@
       "tr-cn": "把已有標籤移動到別的快照",
       "am-en": "Move an existing tag to another snapshot"
      }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the tags as JSON",
+      "zh-cn": "以 JSON 输出标签",
+      "tr-cn": "以 JSON 輸出標籤",
+      "am-en": "Print the tags as JSON"
+     }
     }
    ]
   },
@@ -1309,7 +1319,18 @@
     "tr-cn": "診斷環境、設置與存檔健康狀態",
     "am-en": "Diagnose environment, settings and archive health"
    },
-   "options": []
+   "options": [
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the diagnosis as JSON",
+      "zh-cn": "以 JSON 输出诊断",
+      "tr-cn": "以 JSON 輸出診斷",
+      "am-en": "Print the diagnosis as JSON"
+     }
+    }
+   ]
   },
   {
    "name": "report",

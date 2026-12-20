@@ -147,6 +147,36 @@ independent of your real settings. The usual local causes are:
 - a proxy set in the environment that the stub HTTP server in
   `tests/login-*.js` cannot pass through.
 
+## The build fails with "bits/version.h: No such file or directory"
+
+The MinGW-w64 toolchain that CMake points at is gone or incomplete. This machine
+uses the WinGet package `BrechtSanders.WinLibs.POSIX.UCRT`, linked as
+`%USERPROFILE%\mingw64`: if that directory has `bin\mingw32-make.exe` but no
+`bin\g++.exe` and an empty `include\c++`, a cleanup removed the compiler.
+
+1. Reinstall through WinGet:
+
+   ```powershell
+   winget install --id BrechtSanders.WinLibs.POSIX.UCRT --accept-package-agreements --accept-source-agreements
+   ```
+
+2. If the WinGet download times out (GitHub over a slow link), fetch the same
+   zip through a mirror and unpack it over the link target:
+
+   ```bash
+   ASSET=https://github.com/brechtsanders/winlibs_mingw/releases/download/16.2.0posix-23.1.3-14.0.0-ucrt-r3/winlibs-x86_64-posix-seh-gcc-16.2.0-mingw-w64ucrt-14.0.0-r3.zip
+   curl -L -C - -o winlibs.zip "https://gh-proxy.com/$ASSET"
+   ```
+
+   `-C -` resumes the transfer, so a link that drops every few minutes still
+   finishes; unpack the zip over the `%USERPROFILE%\mingw64` link target.
+
+3. A truncated object file (`error reading …obj: file truncated`) or a missing
+   header is also what two `cmake --build` runs against the same build directory
+   look like: kill the stray `mingw32-make.exe` and `cc1plus.exe`, delete
+   `build/cmake/CMakeFiles/vd_gen.dir`, `build/cmake/CMakeFiles/vd_commands.dir`
+   and `build/cmake/src/gen`, then build once.
+
 ## Collecting a diagnosis
 
 ```powershell
