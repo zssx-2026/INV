@@ -1550,6 +1550,86 @@
       "tr-cn": "優先使用 Github（中國大陸以外）",
       "am-en": "Prefer Github (outside mainland China)"
      }
+    },
+    {
+     "flag": "-nocov",
+     "arg": "",
+     "summary": {
+      "en": "Keep the current installation, only download",
+      "zh-cn": "保留当前安装，只下载",
+      "tr-cn": "保留目前安裝，只下載",
+      "am-en": "Keep the current installation, only download"
+     }
+    },
+    {
+     "flag": "-normtemp",
+     "arg": "",
+     "summary": {
+      "en": "Keep the download cache",
+      "zh-cn": "保留下载缓存",
+      "tr-cn": "保留下載快取",
+      "am-en": "Keep the download cache"
+     }
+    },
+    {
+     "flag": "-fast",
+     "arg": "",
+     "summary": {
+      "en": "Use the quick mirror probe",
+      "zh-cn": "使用快速镜像探测",
+      "tr-cn": "使用快速鏡像探測",
+      "am-en": "Use the quick mirror probe"
+     }
+    },
+    {
+     "flag": "-opre",
+     "arg": "",
+     "summary": {
+      "en": "Prerelease channel only",
+      "zh-cn": "仅预发布通道",
+      "tr-cn": "僅預發佈通道",
+      "am-en": "Prerelease channel only"
+     }
+    },
+    {
+     "flag": "-osnap",
+     "arg": "",
+     "summary": {
+      "en": "Snapshot channel only",
+      "zh-cn": "仅快照通道",
+      "tr-cn": "僅快照通道",
+      "am-en": "Snapshot channel only"
+     }
+    },
+    {
+     "flag": "-oofc",
+     "arg": "",
+     "summary": {
+      "en": "Official channel only",
+      "zh-cn": "仅正式通道",
+      "tr-cn": "僅正式通道",
+      "am-en": "Official channel only"
+     }
+    },
+    {
+     "flag": "-openpage",
+     "arg": "",
+     "summary": {
+      "en": "Open the release page instead of installing",
+      "zh-cn": "只打开发布页面",
+      "tr-cn": "只開啟發佈頁面",
+      "am-en": "Open the release page instead of installing"
+     }
+    },
+    {
+     "flag": "-path",
+     "arg": "<dir>",
+     "summary": {
+      "en": "Directory for the downloaded installer",
+      "zh-cn": "安装包下载目录",
+      "tr-cn": "安裝包下載目錄",
+      "am-en": "Directory for the downloaded installer"
+     }
     }
    ]
   },

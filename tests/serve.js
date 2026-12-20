@@ -18,7 +18,7 @@ if (!fs.existsSync(INV)) { console.error('FAIL: ' + INV + ' missing (build first
 
 const appdata = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-serve-'));
 const arch = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-serve-arch-'));
-const port = 8400 + (process.pid % 400);
+const port = 8400 + (Date.now() % 500);
 let server = null;
 
 const finish = (code, msg) => {

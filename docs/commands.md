@@ -1296,6 +1296,14 @@ inv update
 | `-gitee` | — | Gitee source only | 只使用 Gitee 源 |
 | `-cn` | — | Prefer Gitee (mainland China) | 优先使用 Gitee（中国大陆） |
 | `-intl` | — | Prefer Github (outside mainland China) | 优先使用 Github（中国大陆以外） |
+| `-nocov` | — | Keep the current installation, only download | 保留当前安装，只下载 |
+| `-normtemp` | — | Keep the download cache | 保留下载缓存 |
+| `-fast` | — | Use the quick mirror probe | 使用快速镜像探测 |
+| `-opre` | — | Prerelease channel only | 仅预发布通道 |
+| `-osnap` | — | Snapshot channel only | 仅快照通道 |
+| `-oofc` | — | Official channel only | 仅正式通道 |
+| `-openpage` | — | Open the release page instead of installing | 只打开发布页面 |
+| `-path` | <dir> | Directory for the downloaded installer | 安装包下载目录 |
 
 ```text
 $ inv update -help
@@ -1308,6 +1316,14 @@ usage: inv update [options]
   -gitee                Gitee source only
   -cn                   Prefer Gitee (mainland China)
   -intl                 Prefer Github (outside mainland China)
+  -nocov                Keep the current installation, only download
+  -normtemp             Keep the download cache
+  -fast                 Use the quick mirror probe
+  -opre                 Prerelease channel only
+  -osnap                Snapshot channel only
+  -oofc                 Official channel only
+  -openpage             Open the release page instead of installing
+  -path <dir>           Directory for the downloaded installer
 ```
 
 ---

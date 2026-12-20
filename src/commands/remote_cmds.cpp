@@ -1259,6 +1259,10 @@ UpdateRelease fetch_latest(App& app, const std::string& host, const std::string&
   try {
     remote::Github gh = github_for(app, host);
     Json all = gh.list_releases(owner, repo, 30);
+    if (app.verbose) {
+      app.ui.line("[debug] " + host + " releases type=" + std::to_string((int)all.type()) +
+                  " size=" + std::to_string(all.size()) + " raw=" + all.dump().substr(0, 120));
+    }
     if (all.is_array()) {
       Json best;
       std::string best_ver;

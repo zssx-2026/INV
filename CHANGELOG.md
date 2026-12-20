@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1 — 2026-12-20
+
+### Options
+- `inv update` accepts the flags it always read but the schema did not declare:
+  `-path <dir>`, `-nocov`, `-normtemp`, `-fast`, `-opre`, `-osnap`, `-oofc`,
+  `-openpage`. `-path` was rejected with "Unknown option -path for update" even
+  though the code honoured it, so a download had nowhere to go.
+- Verified end to end: a 1.3.9 build of the same tree finds 1.4.0 in the public
+  channel, downloads it and matches the published sha256
+  (`233950b0…decd5c54`).
+
 ## 1.4.0 — 2026-12-20
 
 ### `inv update` actually updates
