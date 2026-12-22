@@ -83,6 +83,14 @@ inv tag -d v1.0                                   # delete it
 inv log -oneline -tags                            # show tags next to snapshots
 ```
 
+```powershell
+inv diff @12 @13                  # two snapshots instead of the working tree
+inv diff @12 @13 -name-only       # just the paths
+inv diff @12 @13 -path "src/*"    # limit the comparison
+inv restore config.toml @12       # put one file back from a snapshot
+inv restore "src/*.h" -dry-run    # report first, write nothing
+```
+
 ## Ignoring files
 
 ```powershell

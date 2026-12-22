@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.8.0 — 2026-12-22
+
+### Snapshot services
+- `inv diff @a @b` compares two snapshots of a branch instead of the working
+  tree: statuses are relative to the left side (`A` appeared in `@b`, `D`
+  disappeared, `M` content changed), honouring `-name-only`, `-stat`,
+  `-path <glob>`, `-branch <path>` and `-json`, which also reports the two
+  sequence numbers so a caller can name the comparison it got.
+- `inv restore <path> [@seq]` writes one file back from a snapshot into the
+  working tree (head when no sequence is given). The path may be an exact name,
+  a directory prefix or a glob, `-dry-run` reports what would be written, and
+  `-json` returns `{archive, branch, seq, dry_run, files}`. Every restored blob
+  is re-hashed against its snapshot entry first, so a damaged object fails with
+  an error instead of writing corrupt bytes.
+- `tests/restore-diff.js` covers both: three statuses in both directions, the
+  identical-snapshot case, `-path` filtering, glob restore, dry run, the JSON
+  shapes, and the "path is not in that snapshot" error.
+
+### Build
+- The Rust shell build needs `windres`; `shell/build.ps1` now finds it next to
+  the C++ toolchain instead of failing with "failed to run windres".
+
 ## 1.7.0 — 2026-12-20
 
 ### Web: branch switching

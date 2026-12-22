@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 46
+- Commands: 47
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -22,7 +22,8 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`push`](#push) | `<url>` | Upload the archive pack to a GitHub release |
 | [`pull`](#pull) | `<url>` | Download the archive pack from a GitHub release |
 | [`log`](#log) | `—` | List snapshots from newest to oldest |
-| [`diff`](#diff) | `—` | Compare the working tree with the current snapshot |
+| [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
+| [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
 | [`reg`](#reg) | `<path>` | Register a directory as a branch (requires an initialised workspace; writes .inv/<id>.inv) |
 | [`name`](#name) | `[<name>]` | Show or change the archive name; a workspace registered at the archive root maps to /<name> |
 | [`unreg`](#unreg) | `<path>` | Remove a branch registration and its .inv record |
@@ -358,15 +359,15 @@ usage: inv log [options]
 ## diff
 
 ```text
-inv diff
+inv diff [@a] [@b]
 ```
 
 | Language | Summary |
 | --- | --- |
-| English | Compare the working tree with the current snapshot |
-| 简体中文 | 比较工作树与当前快照 |
-| 繁體中文 | 比較工作樹與當前快照 |
-| English (US) | Compare the working tree with the current snapshot |
+| English | Compare the working tree, or two snapshots (@a @b) |
+| 简体中文 | 比较工作树，或两个快照（@a @b） |
+| 繁體中文 | 比較工作樹，或兩個快照（@a @b） |
+| English (US) | Compare the working tree, or two snapshots (@a @b) |
 
 ### Options
 
@@ -379,12 +380,44 @@ inv diff
 
 ```text
 $ inv diff -help
-diff - Compare the working tree with the current snapshot
-usage: inv diff [options]
+diff - Compare the working tree, or two snapshots (@a @b)
+usage: inv diff [@a] [@b] [options]
   -name-only            Print changed paths only
   -stat                 Print per file change counts
   -path <glob>          Limit the comparison to matching paths
   -json                 Print the change set as JSON
+```
+
+---
+
+## restore
+
+```text
+inv restore <path> [@seq]
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Restore a file from a snapshot into the working tree |
+| 简体中文 | 从快照恢复文件到工作树 |
+| 繁體中文 | 從快照恢復檔案到工作樹 |
+| English (US) | Restore a file from a snapshot into the working tree |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-branch` | <path> | Snapshot branch to read from | 读取快照的分支 |
+| `-dry-run` | — | Print what would be restored | 只打印将要恢复的文件 |
+| `-json` | — | Print the restored paths as JSON | 以 JSON 输出恢复结果 |
+
+```text
+$ inv restore -help
+restore - Restore a file from a snapshot into the working tree
+usage: inv restore <path> [@seq] [options]
+  -branch <path>        Snapshot branch to read from
+  -dry-run              Print what would be restored
+  -json                 Print the restored paths as JSON
 ```
 
 ---

@@ -55,8 +55,30 @@ if (-not (Test-Path $manifest)) {
     exit 1
 }
 
+# build.rs embeds assets/inv.ico with windres, which ships with the MinGW
+# toolchain instead of the MSVC environment: point WINDRES at the one next to
+# the C++ compiler (VD_CXX, the cmake cache, then PATH) before cargo runs.
+function Find-Windres {
+    $candidates = @()
+    if ($env:VD_CXX) { $candidates += (Join-Path (Split-Path -Parent $env:VD_CXX) 'windres.exe') }
+    foreach ($cache in @('build\rel\CMakeCache.txt', 'build\cmake\CMakeCache.txt')) {
+        $path = Join-Path $root $cache
+        if (-not (Test-Path $path)) { continue }
+        $line = Select-String -LiteralPath $path -Pattern '^CMAKE_CXX_COMPILER:FILEPATH=' | Select-Object -First 1
+        if ($line) { $candidates += (Join-Path (Split-Path -Parent ($line.Line -split '=', 2)[1]) 'windres.exe') }
+    }
+    $onPath = Get-Command windres.exe -ErrorAction SilentlyContinue
+    if ($onPath) { $candidates += $onPath.Source }
+    foreach ($c in $candidates) { if ($c -and (Test-Path $c)) { return $c } }
+    return $null
+}
+
 $cargo = Find-Cargo
 $vcvars = Find-VcVars
+if (-not $env:WINDRES) {
+    $windres = Find-Windres
+    if ($windres) { $env:WINDRES = $windres }
+}
 
 $cargoArgs = @('build', '--manifest-path', $manifest)
 if ($Configuration -eq 'Release') { $cargoArgs += '--release' }

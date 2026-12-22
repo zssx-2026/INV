@@ -4,7 +4,7 @@
 
 Every user-visible message the kernel can print, in all four shipped languages. Placeholders are `%1`…`%3` and are filled positionally; a language that is missing falls back to English.
 
-- Messages: 301
+- Messages: 304
 - Default language: `en`
 
 | Key | English | 简体中文 | 繁體中文 |
@@ -61,6 +61,7 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `conn.throttle` | Throttling request rate | 正在限制请求速率 | 正在限制請求速率 |
 | `conn.timeout` | Connection timed out | 连接超时 | 連接超時 |
 | `conn.tls_failed` | TLS handshake failed | TLS 握手失败 | TLS 握手失敗 |
+| `diff.same` | %1 and %2 are identical | %1 与 %2 完全相同 | %1 與 %2 完全相同 |
 | `dl.asset` | Release asset | 发布资源 | 發布資源 |
 | `dl.cancel` | Download cancelled | 下载已取消 | 下載已取消 |
 | `dl.checksum` | Checking checksum | 正在校验摘要 | 正在校驗摘要 |
@@ -226,6 +227,8 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `remote.signin` | sign-in  %1  as %2 | 登录  %1  账号 %2 | 登錄  %1  帳號 %2 |
 | `remote.signin_none` | sign-in  not signed in (run: inv login) | 登录  未登录（运行 inv login） | 登錄  未登錄（運行 inv login） |
 | `report.written` | Report written to %1 | 报告已写入 %1 | 報告已寫入 %1 |
+| `restore.done` | Restored %1 file(s) | 已恢复 %1 个文件 | 已恢復 %1 個檔案 |
+| `restore.none` | No path in the snapshot matches | 快照里没有匹配的路径 | 快照裡沒有匹配的路徑 |
 | `search.binary_skipped` | Binary files skipped | 已跳过二进制文件 | 已跳過二進制文件 |
 | `search.branch` | Branch scope | 分支范围 | 分支範圍 |
 | `search.cache` | Search cache | 搜索缓存 | 搜索緩存 |
@@ -270,7 +273,7 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `store.no_branch` | No such branch | 没有这个分支 | 沒有這個分支 |
 | `store.no_dir` | No such file or directory | 没有这个文件或目录 | 沒有這個文件或目錄 |
 | `store.no_parent` | Parent branch does not exist | 父分支不存在 | 父分支不存在 |
-| `store.no_snapshot` | Branch has no snapshot: %1 | 分支没有快照：%1 | 分支沒有快照：%1 |
+| `store.no_snapshot` | No such snapshot (%1) | 没有这个快照（%1） | 沒有這個快照（%1） |
 | `store.not_archive` | Not an inv archive | 不是 inv 存档 | 不是 inv 存檔 |
 | `store.root_branch` | Cannot operate on the root branch | 不能对根分支操作 | 不能對根分支操作 |
 | `tag.created` | Tagged %1 at %2@%3 | 已给 %2@%3 打标签 %1 | 已給 %2@%3 打標籤 %1 |

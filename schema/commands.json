@@ -358,12 +358,12 @@
   },
   {
    "name": "diff",
-   "args": "",
+   "args": "[@a] [@b]",
    "summary": {
-    "en": "Compare the working tree with the current snapshot",
-    "zh-cn": "比较工作树与当前快照",
-    "tr-cn": "比較工作樹與當前快照",
-    "am-en": "Compare the working tree with the current snapshot"
+    "en": "Compare the working tree, or two snapshots (@a @b)",
+    "zh-cn": "比较工作树，或两个快照（@a @b）",
+    "tr-cn": "比較工作樹，或兩個快照（@a @b）",
+    "am-en": "Compare the working tree, or two snapshots (@a @b)"
    },
    "options": [
     {
@@ -404,6 +404,48 @@
       "zh-cn": "以 JSON 输出变更集",
       "tr-cn": "以 JSON 輸出變更集",
       "am-en": "Print the change set as JSON"
+     }
+    }
+   ]
+  },
+  {
+   "name": "restore",
+   "args": "<path> [@seq]",
+   "summary": {
+    "en": "Restore a file from a snapshot into the working tree",
+    "zh-cn": "从快照恢复文件到工作树",
+    "tr-cn": "從快照恢復檔案到工作樹",
+    "am-en": "Restore a file from a snapshot into the working tree"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Snapshot branch to read from",
+      "zh-cn": "读取快照的分支",
+      "tr-cn": "讀取快照的分支",
+      "am-en": "Snapshot branch to read from"
+     }
+    },
+    {
+     "flag": "-dry-run",
+     "arg": "",
+     "summary": {
+      "en": "Print what would be restored",
+      "zh-cn": "只打印将要恢复的文件",
+      "tr-cn": "只列印將要恢復的檔案",
+      "am-en": "Print what would be restored"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the restored paths as JSON",
+      "zh-cn": "以 JSON 输出恢复结果",
+      "tr-cn": "以 JSON 輸出恢復結果",
+      "am-en": "Print the restored paths as JSON"
      }
     }
    ]

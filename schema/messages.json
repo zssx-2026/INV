@@ -1594,10 +1594,10 @@
    "am-en": "Parent branch does not exist"
   },
   "store.no_snapshot": {
-   "en": "Branch has no snapshot: %1",
-   "zh-cn": "分支没有快照：%1",
-   "tr-cn": "分支沒有快照：%1",
-   "am-en": "Branch has no snapshot: %1"
+   "en": "No such snapshot (%1)",
+   "zh-cn": "没有这个快照（%1）",
+   "tr-cn": "沒有這個快照（%1）",
+   "am-en": "No such snapshot (%1)"
   },
   "store.not_archive": {
    "en": "Not an inv archive",
@@ -1814,6 +1814,24 @@
    "zh-cn": " %1 的凭据已保存 %2 天，建议运行 inv login -force 重新授权",
    "tr-cn": "%1 的憑據已保存 %2 天，建議運行 inv login -force 重新授權",
    "am-en": "Credential for %1 is %2 days old; run inv login -force to renew"
+  },
+  "diff.same": {
+   "en": "%1 and %2 are identical",
+   "zh-cn": "%1 与 %2 完全相同",
+   "tr-cn": "%1 與 %2 完全相同",
+   "am-en": "%1 and %2 are identical"
+  },
+  "restore.done": {
+   "en": "Restored %1 file(s)",
+   "zh-cn": "已恢复 %1 个文件",
+   "tr-cn": "已恢復 %1 個檔案",
+   "am-en": "Restored %1 file(s)"
+  },
+  "restore.none": {
+   "en": "No path in the snapshot matches",
+   "zh-cn": "快照里没有匹配的路径",
+   "tr-cn": "快照裡沒有匹配的路徑",
+   "am-en": "No path in the snapshot matches"
   }
  }
 }
