@@ -18,6 +18,18 @@ Installer: NSIS (`inv-setup-<version>.exe`).
 readable by every later 1.x build, and the CLI will not silently repurpose an
 existing flag.
 
+## Repositories
+
+| Repository | Contents | Releases |
+| --- | --- | --- |
+| [`zssx-2026/INV`](https://github.com/zssx-2026/INV) | this CLI (shell + commands + docs) | every `inv` release, `inv update` reads it |
+| [`zssx-2026/Vanadium`](https://github.com/zssx-2026/Vanadium) | the kernel source (mirror of this tree) | none — the kernel is not a product here |
+| `zssx-2026/backup` (private) | archive of every artifact | full history |
+| [`gitee.com/zssx2026/Vanadium`](https://gitee.com/zssx2026/Vanadium) | mainland mirror | mirror releases |
+
+`inv` is the installed product; Vanadium is the kernel it loads. They used to
+publish under one name, which is why 1.4–1.6 releases were rebuilt on INV.
+
 ## Signing in
 
 `inv login` signs in with an Infinity account and stores the credential used for
