@@ -343,7 +343,9 @@ std::string page_history(const Archive& a, const std::string& branch_path) {
              html_escape(s.message.empty() ? "(no message)" : s.message) +
              "</span><span class=\"sha\"><a href=\"/commit/" + html_escape(s.id) +
              "\">" + html_escape(s.id.substr(0, 10)) + "</a></span>" +
-             "<span class=\"sha\"># " + std::to_string(s.seq) + "</span>" +
+             "<span class=\"sha\"># <a href=\"/compare?from=@" +
+             std::to_string(s.seq > 1 ? s.seq - 1 : s.seq) + "&to=@" + std::to_string(s.seq) +
+             "&branch=" + html_escape(branch_path) + "\">" + std::to_string(s.seq) + "</a></span>" +
              "<span class=\"sha\">" + html_escape(iso_time(s.time_ms)) + "</span></div>";
   }
   return page_shell("History", "History", inner);
@@ -609,6 +611,72 @@ std::string diff_lines_html(const std::string& before, const std::string& after)
 
 
 /* Working tree versus the branch head: the same change set `inv status` prints. */
+/* 1.13.0: any two snapshots side by side, not just the working tree. */
+std::string page_snapshot_compare(Archive& a, const std::string& branch_path, i64 from, i64 to) {
+  const auto left = a.snapshot_at(branch_path, from);
+  const auto right = a.snapshot_at(branch_path, to);
+  const std::string who = branch_path == "/" ? std::string("main") : branch_path.substr(1);
+  if (!left || !right) {
+    return page_shell("Compare", "Compare",
+                      "<h1>Compare</h1><div class=\"blank\">No snapshot at that sequence.</div>");
+  }
+  std::map<std::string, const Entry*> before;
+  std::map<std::string, const Entry*> after;
+  for (const auto& e : left->entries) {
+    if (!e.dir) before[e.path] = &e;
+  }
+  for (const auto& e : right->entries) {
+    if (!e.dir) after[e.path] = &e;
+  }
+  std::set<std::string> paths;
+  for (const auto& kv : before) paths.insert(kv.first);
+  for (const auto& kv : after) paths.insert(kv.first);
+  std::string inner = "<h1>" + html_escape(who) + "@" + std::to_string(from) + " &rarr; @" +
+                      std::to_string(to) + "</h1>";
+  inner += "<p class=\"muted\">" + html_escape(left->message) + " &middot; " +
+           html_escape(left->id.substr(0, 10)) + " &rarr; " + html_escape(right->message) +
+           " &middot; " + html_escape(right->id.substr(0, 10)) + "</p>";
+  std::size_t changed = 0;
+  inner += "<table><tr><th>Status</th><th>Path</th><th>Size</th></tr>";
+  for (const auto& path : paths) {
+    const auto b = before.find(path);
+    const auto f = after.find(path);
+    char status = 'M';
+    if (b == before.end()) {
+      status = 'A';
+    } else if (f == after.end()) {
+      status = 'D';
+    } else if (b->second->sha == f->second->sha) {
+      continue;
+    }
+    ++changed;
+    const u64 size = f != after.end() ? f->second->size : b->second->size;
+    inner += "<tr><td><span class=\"badge\">" + std::string(1, status) + "</span></td><td>" +
+             html_escape(path) + "</td><td class=\"muted\">" + human_size(size) + "</td></tr>";
+  }
+  if (changed == 0) {
+    inner += "<tr><td class=\"muted\">The two snapshots are identical.</td><td></td><td></td></tr>";
+  }
+  inner += "</table>";
+  /* Inline hunks for the changed text files, newest side shown first. */
+  std::size_t shown = 0;
+  for (const auto& path : paths) {
+    if (shown >= 20) break;
+    const auto b = before.find(path);
+    const auto f = after.find(path);
+    if (b != before.end() && f != after.end() && b->second->sha == f->second->sha) continue;
+    std::string old_data, new_data;
+    if (b != before.end()) a.objects().get(b->second->sha, old_data);
+    if (f != after.end()) a.objects().get(f->second->sha, new_data);
+    if (old_data.size() > 65536 || new_data.size() > 65536) continue;
+    inner += "<details class=\"difflist\"><summary>" + html_escape(path) +
+             "</summary><div class=\"diffbox\">" + diff_lines_html(old_data, new_data) +
+             "</div></details>";
+    ++shown;
+  }
+  return page_shell("Compare", "Compare", inner);
+}
+
 std::string page_compare(Archive& a, const std::string& branch_path) {
   std::vector<std::string> deleted;
   std::set<std::string> added;
@@ -1917,7 +1985,30 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     } else if (target == "/tags") {
       respond(200, page_tags(a), ctype);
     } else if (target == "/compare") {
-      respond(200, page_compare(a, branch_path), ctype);
+      const auto cmp_val = [&query](const char* key) -> std::string {
+        const std::string needle = std::string(key) + "=";
+        const std::size_t k = query.find(needle);
+        if (k == std::string::npos) return std::string();
+        std::string raw = query.substr(k + needle.size());
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        return url_decode(raw);
+      };
+      std::string from_text = cmp_val("from");
+      std::string to_text = cmp_val("to");
+      if (!from_text.empty() && !to_text.empty()) {
+        if (from_text[0] == '@') from_text.erase(0, 1);
+        if (to_text[0] == '@') to_text.erase(0, 1);
+        std::string cmp_branch = cmp_val("branch");
+        if (cmp_branch.empty()) cmp_branch = branch_path;
+        respond(200,
+                page_snapshot_compare(a, cmp_branch,
+                                      static_cast<i64>(std::atoll(from_text.c_str())),
+                                      static_cast<i64>(std::atoll(to_text.c_str()))),
+                ctype);
+      } else {
+        respond(200, page_compare(a, branch_path), ctype);
+      }
     } else if (target == "/search") {
       std::string q;
       const std::size_t k = query.find("q=");

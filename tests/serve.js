@@ -143,6 +143,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (patchApi.status !== 200 || !/^--- a\/a\.txt$/m.test(patchApi.body) || !/^\+changed$/m.test(patchApi.body))
     return finish(1, 'FAIL: /api/patch: ' + patchApi.body.slice(0, 200));
 
+  // 1.13.0: /compare?from=@a&to=@b diffs two snapshots, not the working tree.
+  if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: commit for the compare page');
+  const snapCmp = await get('/compare?from=@1&to=@2&branch=/' + path.basename(arch));
+  if (snapCmp.status !== 200 || !/badge">M/.test(snapCmp.body))
+    return finish(1, 'FAIL: snapshot compare page: ' + snapCmp.body.slice(0, 200));
+  if (!/@1 &rarr; @2/.test(snapCmp.body))
+    return finish(1, 'FAIL: snapshot compare page has no range header');
+  const cmpBad = await get('/compare?from=@1&to=@99&branch=/' + path.basename(arch));
+  if (cmpBad.status !== 200 || !/No snapshot at that sequence/.test(cmpBad.body))
+    return finish(1, 'FAIL: missing snapshot on the compare page');
+
   // 1.12.0: POST /api/restore puts a snapshot version back on disk.
   const restored = await postJson('/api/restore', { path: 'a.txt', seq: 1 });
   if (restored.status !== 200 || !/"ok":true/.test(restored.body))

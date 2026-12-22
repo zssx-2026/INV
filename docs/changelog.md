@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.13.0 — 2026-12-22
+
+### Any two snapshots, side by side on the web
+- `/compare?from=@a&to=@b&branch=<path>` diffs two snapshots instead of the
+  working tree: an A/M/D table with sizes, then collapsible inline hunks for the
+  changed text files (skipping anything over 64 KB, binary included).
+- Every row on `/history` links to the comparison with the snapshot before it,
+  so walking a change back one commit at a time needs no CLI.
+- `tests/serve.js` covers the range header, the change badge and the
+  "no snapshot at that sequence" answer.
+
 ## 1.12.0 — 2026-12-22
 
 ### File history, and restoring from the browser
