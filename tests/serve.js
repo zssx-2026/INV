@@ -143,6 +143,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (patchApi.status !== 200 || !/^--- a\/a\.txt$/m.test(patchApi.body) || !/^\+changed$/m.test(patchApi.body))
     return finish(1, 'FAIL: /api/patch: ' + patchApi.body.slice(0, 200));
 
+  // 1.12.0: POST /api/restore puts a snapshot version back on disk.
+  const restored = await postJson('/api/restore', { path: 'a.txt', seq: 1 });
+  if (restored.status !== 200 || !/"ok":true/.test(restored.body))
+    return finish(1, 'FAIL: /api/restore: ' + restored.body);
+  if (fs.readFileSync(path.join(arch, 'a.txt'), 'utf8') !== 'hello\n')
+    return finish(1, 'FAIL: /api/restore wrote the wrong bytes');
+  const restoreMissing = await postJson('/api/restore', { path: 'nope.txt', seq: 1 });
+  if (restoreMissing.status !== 404) return finish(1, 'FAIL: /api/restore on a missing file should 404');
+  const blobPage = await get('/blob?seq=1&path=a.txt');
+  if (!/Restore this version/.test(blobPage.body))
+    return finish(1, 'FAIL: the blob page has no restore button');
+
   const created = await postJson('/api/tag', { name: 'fromweb', seq: '@1' });
   if (created.status !== 200 || !/"ok":true/.test(created.body))
     return finish(1, 'FAIL: /api/tag create: ' + created.body);

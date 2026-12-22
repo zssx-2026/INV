@@ -339,6 +339,7 @@ inv log
 | `-grep` | <text> | Only snapshots whose message contains the text | 只列出说明中包含该文本的快照 |
 | `-tags` | — | Show the tags pointing at each snapshot | 显示指向各快照的标签 |
 | `-json` | — | Print the history as JSON | 以 JSON 输出历史 |
+| `-path` | <glob> | Only snapshots that changed matching paths | 只显示修改了匹配路径的快照 |
 
 ```text
 $ inv log -help
@@ -353,6 +354,7 @@ usage: inv log [options]
   -grep <text>          Only snapshots whose message contains the text
   -tags                 Show the tags pointing at each snapshot
   -json                 Print the history as JSON
+  -path <glob>          Only snapshots that changed matching paths
 ```
 
 ---

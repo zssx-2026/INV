@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.12.0 — 2026-12-22
+
+### File history, and restoring from the browser
+- `inv log -path <glob>` keeps only the snapshots where a matching path
+  appeared, changed or disappeared. The comparison runs over the whole history
+  rather than the limited display window, so the answer is exact even when the
+  file is old; `-json` obeys the same filter.
+- `POST /api/restore {path, seq, branch?}` writes one snapshot version back into
+  the working tree, and the `/blob` page grew a "Restore this version" button
+  that calls it (with a confirmation), so recovering a file no longer needs a
+  terminal. Errors answer 400/404/500 with a JSON reason.
+- `tests/export-log.js` covers `-path` for exact paths, globs and JSON;
+  `tests/serve.js` covers the restore endpoint and its 404.
+
 ## 1.11.0 — 2026-12-22
 
 ### Blame and patches on the web

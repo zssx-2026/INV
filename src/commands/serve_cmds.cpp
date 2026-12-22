@@ -443,7 +443,18 @@ std::string page_blob(Archive& a, const std::string& branch_path, i64 seq,
       }
       inner += "<p class=\"muted\">" + human_size((u64)data.size()) +
                " &middot; <a href=\"/assets/" + html_escape(hit->sha) + "\">raw</a>";
-      inner += " &middot; <a href=\"/files/" + html_escape(hit->path) + "\">current version</a></p>";
+      inner += " &middot; <a href=\"/files/" + html_escape(hit->path) + "\">current version</a>";
+      /* 1.12.0: put this version back into the working tree without a shell. */
+      inner += " &middot; <button class=\"btn\" onclick=\"invRestore(" + std::to_string(seq) +
+               ")\">Restore this version</button>";
+      inner += "<script>function invRestore(s){var p=location.search.replace(/^.*[?&]path=/,'');"
+               "p=decodeURIComponent(p.split('&')[0]);"
+               "if(!confirm('Write '+p+' from @'+s+' into the working tree?'))return;"
+               "fetch('/api/restore',{method:'POST',headers:{'Content-Type':'application/json'},"
+               "body:JSON.stringify({path:p,seq:s})}).then(function(r){return r.json();})"
+               ".then(function(j){if(j.ok){location.href='/files/'+p;}else{alert(j.error||'restore failed');}});}"
+               "</script>";
+      inner += "</p>";
       if (binary) {
         inner += "<div class=\"blank\">Binary file - use the raw link.</div>";
       } else {
@@ -1552,6 +1563,43 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
           out += "}";
         } catch (const Failure& f) {
           code = 400;
+          out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
+        }
+        respond(code, out, ctype);
+        continue;
+      }
+      if (target == "/api/restore") {
+        std::string out;
+        int code = 200;
+        try {
+          std::string b = field("branch");
+          if (b.empty()) b = branch_path;
+          const std::string want_path = field("path");
+          if (want_path.empty()) throw Failure(400, "restore needs a path");
+          if (!a.branch_exists(b)) throw Failure(400, "no branch " + b);
+          std::string seq_text = field("seq");
+          while (!seq_text.empty() && seq_text[0] == '@') seq_text.erase(seq_text.begin());
+          const i64 seq = seq_text.empty() ? 0 : std::atoll(seq_text.c_str());
+          const auto snap = seq > 0 ? a.snapshot_at(b, seq) : a.head(b);
+          if (!snap) throw Failure(404, "no snapshot to restore from");
+          const Entry* hit = nullptr;
+          for (const auto& e : snap->entries) {
+            if (e.path == want_path) {
+              hit = &e;
+              break;
+            }
+          }
+          if (hit == nullptr) throw Failure(404, "no such file in that snapshot");
+          if (hit->dir) throw Failure(400, "that path is a directory in the snapshot");
+          std::string data;
+          if (!a.objects().get(hit->sha, data)) throw Failure(500, "the object is missing");
+          const std::string disk = fs::join(a.root(), hit->path);
+          fs::mkdirs(fs::parent(disk));
+          fs::write_file_atomic(disk, data);
+          out = "{\"ok\":true,\"seq\":" + std::to_string(snap->seq) + ",\"path\":\"" +
+                html_escape(hit->path) + "\",\"bytes\":" + std::to_string((u64)data.size()) + "}";
+        } catch (const Failure& f) {
+          code = f.code == 404 ? 404 : (f.code == 500 ? 500 : 400);
           out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
         }
         respond(code, out, ctype);

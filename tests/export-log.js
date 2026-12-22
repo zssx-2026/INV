@@ -78,6 +78,23 @@ const run = (args, cwd) => new Promise((resolve) => {
   if (grepMiss.code !== 0 || /@[0-9]/.test(grepMiss.out))
     return finish(1, 'FAIL: log -grep should match nothing: ' + grepMiss.out);
 
+  // 1.12.0: -path keeps only the snapshots that touched matching paths. @2
+  // changed a.txt only, so a filter on sub/b.txt must leave @1 alone.
+  const pathHit = await run(['log', '-oneline', '-path', 'a.txt']);
+  if (pathHit.code !== 0 || !/@2 /.test(pathHit.out) || !/@1 /.test(pathHit.out))
+    return finish(1, 'FAIL: log -path a.txt: ' + pathHit.out);
+  const pathMiss = await run(['log', '-oneline', '-path', 'sub/b.txt']);
+  if (pathMiss.code !== 0 || !/@1 /.test(pathMiss.out) || /@2 /.test(pathMiss.out))
+    return finish(1, 'FAIL: log -path sub/b.txt should only show @1: ' + pathMiss.out);
+  const pathGlob = await run(['log', '-oneline', '-path', 'sub/*']);
+  if (pathGlob.code !== 0 || !/@1 /.test(pathGlob.out) || /@2 /.test(pathGlob.out))
+    return finish(1, 'FAIL: log -path sub/*: ' + pathGlob.out);
+  const pathJson = await run(['log', '-json', '-path', 'a.txt']);
+  let pathDoc;
+  try { pathDoc = JSON.parse(pathJson.out); } catch (e) { return finish(1, 'FAIL: log -path -json is not JSON'); }
+  if (!Array.isArray(pathDoc) || pathDoc.length !== 2 || pathDoc[0].seq !== 2)
+    return finish(1, 'FAIL: log -path -json: ' + pathJson.out.slice(0, 200));
+
   const grepHit = await run(['log', '-oneline', '-grep', 'register']);
   if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
     return finish(1, 'FAIL: log -grep register: ' + grepHit.out);

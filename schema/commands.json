@@ -353,6 +353,16 @@
       "tr-cn": "以 JSON 輸出歷史",
       "am-en": "Print the history as JSON"
      }
+    },
+    {
+     "flag": "-path",
+     "arg": "<glob>",
+     "summary": {
+      "en": "Only snapshots that changed matching paths",
+      "zh-cn": "只显示修改了匹配路径的快照",
+      "tr-cn": "只顯示修改了匹配路徑的快照",
+      "am-en": "Only snapshots that changed matching paths"
+     }
     }
    ]
   },
