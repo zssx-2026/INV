@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.10.0 — 2026-12-22
+
+### Patches and whole-snapshot restore
+- `inv diff -p` (alias `-patch`) prints a real unified patch with three lines of
+  context, `--- a/<path>` / `+++ b/<path>` headers and `@@ -l,c +l,c @@` hunks —
+  for the working tree against head and for `diff @a @b` alike. Binary pairs
+  collapse to one `Binary files differ` line instead of mangled bytes. Hunk
+  numbers follow `patch(1)`, so the output pipes into `patch -p1`.
+- `inv restore -all [@seq]` writes every file of a snapshot back, which turns
+  "put the tree back the way @12 had it" into one command; a path is optional
+  with `-all` and still narrows the restore when given.
+- `tests/restore-diff.js` also checks the patch headers, the hunk header shape,
+  the changed/added/deleted lines, the working-tree patch, and that `-all` does
+  not invent files the snapshot lacks.
+
 ## 1.9.0 — 2026-12-22
 
 ### Line attribution

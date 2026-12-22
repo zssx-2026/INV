@@ -137,5 +137,36 @@ const json = (text) => {
   if (!rj || rj.seq !== 2 || rj.dry_run !== false || !Array.isArray(rj.files) || rj.files[0] !== 'fresh.txt')
     return finish(1, 'FAIL: restore -json: ' + restoreJson.out);
 
+  // --- unified patch (-p) ------------------------------------------------
+  const patch = await run(['diff', '@1', '@2', '-p']);
+  if (patch.code !== 0) return finish(1, 'FAIL: diff -p: ' + patch.out);
+  const patchText = patch.out.replace(/\r\n/g, '\n');
+  if (!patchText.includes('--- a/keep.txt') || !patchText.includes('+++ b/keep.txt'))
+    return finish(1, 'FAIL: diff -p headers: ' + patch.out);
+  if (!/^@@ -\d+,\d+ \+\d+,\d+ @@$/m.test(patchText))
+    return finish(1, 'FAIL: diff -p hunk header: ' + patch.out);
+  if (!/^-keep v1$/m.test(patchText) || !/^\+keep v2$/m.test(patchText))
+    return finish(1, 'FAIL: diff -p change lines: ' + patch.out);
+  if (!/^\+fresh v2$/m.test(patchText)) return finish(1, 'FAIL: diff -p missing the added file: ' + patch.out);
+  if (!/^-gone v1$/m.test(patchText)) return finish(1, 'FAIL: diff -p missing the deleted file: ' + patch.out);
+  if (/-keep v1[\s\S]*?\+fresh v2/.test(patchText) === false && !/\+fresh v2[\s\S]*?-keep v1/.test(patchText))
+    return finish(1, 'FAIL: diff -p emitted no multi-file patch: ' + patch.out);
+
+  // The working-tree patch reads head for the old side and the disk for the new.
+  fs.writeFileSync(path.join(arch, 'keep.txt'), 'keep v3\n');
+  const treePatch = await run(['diff', '-p']);
+  if (treePatch.code !== 0 || !/^-keep v2$/m.test(treePatch.out) || !/^\+keep v3$/m.test(treePatch.out))
+    return finish(1, 'FAIL: diff -p on the working tree: ' + treePatch.out);
+
+  // --- restore -all ------------------------------------------------------
+  fs.rmSync(path.join(arch, 'keep.txt'));
+  fs.rmSync(path.join(arch, 'fresh.txt'));
+  const restoredAll = await run(['restore', '-all', '@1']);
+  if (restoredAll.code !== 0) return finish(1, 'FAIL: restore -all @1: ' + restoredAll.out);
+  if (read('keep.txt') !== 'keep v1\n' || read('gone.txt') !== 'gone v1\n')
+    return finish(1, 'FAIL: restore -all did not write the snapshot files');
+  if (read('fresh.txt') !== null)
+    return finish(1, 'FAIL: restore -all @1 wrote a file that only exists in @2');
+
   return finish(0, 'RESTORE_DIFF_RESULT=PASS');
 })().catch((e) => finish(1, 'FAIL: ' + (e && e.stack ? e.stack : e)));

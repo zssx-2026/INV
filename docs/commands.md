@@ -378,6 +378,7 @@ inv diff [@a] [@b]
 | `-stat` | — | Print per file change counts | 打印每个文件的变更统计 |
 | `-path` | <glob> | Limit the comparison to matching paths | 只比较匹配的路径 |
 | `-json` | — | Print the change set as JSON | 以 JSON 输出变更集 |
+| `-p` | — | Print a unified patch (also -patch) | 输出统一补丁（同 -patch） |
 
 ```text
 $ inv diff -help
@@ -387,6 +388,7 @@ usage: inv diff [@a] [@b] [options]
   -stat                 Print per file change counts
   -path <glob>          Limit the comparison to matching paths
   -json                 Print the change set as JSON
+  -p                    Print a unified patch (also -patch)
 ```
 
 ---
@@ -409,6 +411,7 @@ inv restore <path> [@seq]
 | Flag | Argument | English | 简体中文 |
 | --- | --- | --- | --- |
 | `-branch` | <path> | Snapshot branch to read from | 读取快照的分支 |
+| `-all` | — | Restore every file of the snapshot | 恢复快照中的全部文件 |
 | `-dry-run` | — | Print what would be restored | 只打印将要恢复的文件 |
 | `-json` | — | Print the restored paths as JSON | 以 JSON 输出恢复结果 |
 
@@ -417,6 +420,7 @@ $ inv restore -help
 restore - Restore a file from a snapshot into the working tree
 usage: inv restore <path> [@seq] [options]
   -branch <path>        Snapshot branch to read from
+  -all                  Restore every file of the snapshot
   -dry-run              Print what would be restored
   -json                 Print the restored paths as JSON
 ```

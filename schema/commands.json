@@ -405,6 +405,16 @@
       "tr-cn": "以 JSON 輸出變更集",
       "am-en": "Print the change set as JSON"
      }
+    },
+    {
+     "flag": "-p",
+     "arg": "",
+     "summary": {
+      "en": "Print a unified patch (also -patch)",
+      "zh-cn": "输出统一补丁（同 -patch）",
+      "tr-cn": "輸出統一補丁（同 -patch）",
+      "am-en": "Print a unified patch (also -patch)"
+     }
     }
    ]
   },
@@ -426,6 +436,16 @@
       "zh-cn": "读取快照的分支",
       "tr-cn": "讀取快照的分支",
       "am-en": "Snapshot branch to read from"
+     }
+    },
+    {
+     "flag": "-all",
+     "arg": "",
+     "summary": {
+      "en": "Restore every file of the snapshot",
+      "zh-cn": "恢复快照中的全部文件",
+      "tr-cn": "恢復快照中的全部檔案",
+      "am-en": "Restore every file of the snapshot"
      }
     },
     {
