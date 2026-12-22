@@ -732,6 +732,58 @@
    ]
   },
   {
+   "name": "grep",
+   "args": "<pattern>",
+   "summary": {
+    "en": "Search the text of every file in a snapshot",
+    "zh-cn": "在快照的所有文件内容里搜索",
+    "tr-cn": "在快照的所有檔案內容裡搜尋",
+    "am-en": "Search the text of every file in a snapshot"
+   },
+   "options": [
+    {
+     "flag": "-path",
+     "arg": "<glob>",
+     "summary": {
+      "en": "Only search matching paths",
+      "zh-cn": "只搜索匹配的路径",
+      "tr-cn": "只搜尋匹配的路徑",
+      "am-en": "Only search matching paths"
+     }
+    },
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Snapshot branch to search",
+      "zh-cn": "搜索的分支",
+      "tr-cn": "搜尋的分支",
+      "am-en": "Snapshot branch to search"
+     }
+    },
+    {
+     "flag": "-i",
+     "arg": "",
+     "summary": {
+      "en": "Ignore case",
+      "zh-cn": "忽略大小写",
+      "tr-cn": "忽略大小寫",
+      "am-en": "Ignore case"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the matches as JSON",
+      "zh-cn": "以 JSON 输出匹配",
+      "tr-cn": "以 JSON 輸出匹配",
+      "am-en": "Print the matches as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "rb",
    "args": "<path> <seq>",
    "summary": {

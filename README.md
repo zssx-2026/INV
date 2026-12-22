@@ -94,6 +94,12 @@ inv blame src/main.cpp            # which snapshot last touched each line
 inv blame src/main.cpp @12 -json  # the same attribution, machine-readable
 ```
 
+```powershell
+inv grep "TODO"                   # search the text of every stored file
+inv grep -i -path "src/*" "panic" # scope and ignore case
+inv grep -json "fn main"          # path:line/text objects for scripts
+```
+
 ## Ignoring files
 
 ```powershell

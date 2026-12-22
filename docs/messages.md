@@ -4,7 +4,7 @@
 
 Every user-visible message the kernel can print, in all four shipped languages. Placeholders are `%1`…`%3` and are filled positionally; a language that is missing falls back to English.
 
-- Messages: 306
+- Messages: 309
 - Default language: `en`
 
 | Key | English | 简体中文 | 繁體中文 |
@@ -102,6 +102,9 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `export.exists` | %1 already has files; pass -force to write into it | %1 目录已有文件，加 -force 才能写入 | %1 目錄已有檔案，加 -force 才能寫入 |
 | `export.snapshot` | Snapshot: %1 @%2  %3 | 快照：%1 @%2  %3 | 快照：%1 @%2  %3 |
 | `gc.summary` | Removed %1 objects (%2 reclaimed) | 已清理 %1 个对象（回收 %2） | 已清理 %1 個對象（回收 %2） |
+| `grep.bad_regex` | Invalid pattern (%1) | 无效的模式（%1） | 無效的模式（%1） |
+| `grep.none` | No matches | 没有匹配 | 沒有匹配 |
+| `grep.summary` | %1 match(es) in %2 file(s) | %2 个文件中 %1 处匹配 | %2 個檔案中 %1 處匹配 |
 | `help.commands` | Commands | 命令 | 命令 |
 | `help.examples` | Examples | 示例 | 示例 |
 | `help.footer` | Run inv help <command> for details | 运行 inv help <命令> 查看详情 | 運行 inv help <命令> 查看詳情 |

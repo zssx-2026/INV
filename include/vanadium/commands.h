@@ -75,6 +75,7 @@ int cmd_name(App&, const std::vector<std::string>&);
 int cmd_unreg(App&, const std::vector<std::string>&);
 int cmd_list(App&, const std::vector<std::string>&);
 int cmd_search(App&, const std::vector<std::string>&);
+int cmd_grep(App&, const std::vector<std::string>&);
 int cmd_rb(App&, const std::vector<std::string>&);
 int cmd_export(App&, const std::vector<std::string>&);
 int cmd_tag(App&, const std::vector<std::string>&);

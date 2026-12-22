@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.14.0 — 2026-12-22
+
+### Content search
+- `inv grep <pattern>` searches the text of every file in the head snapshot and
+  prints `path:line: text`, with `-path <glob>` to scope the walk, `-i` for
+  case-insensitive matching and `-json` for `{path, line, text}` hits. Binary
+  files and anything over 4 MB are skipped, results stop at 500 hits, an invalid
+  pattern fails with the regex error, and no match exits 1 so scripts can test
+  it.
+- `tests/grep.js` covers the plain hit, case folding, `-path` scoping, the JSON
+  shape, the binary skip, the empty result and both error paths.
+
 ## 1.13.0 — 2026-12-22
 
 ### Any two snapshots, side by side on the web

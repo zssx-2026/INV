@@ -1844,6 +1844,24 @@
    "zh-cn": "blame 需要文件而不是目录（%1）",
    "tr-cn": "blame 需要檔案而不是目錄（%1）",
    "am-en": "blame needs a file, not a directory (%1)"
+  },
+  "grep.none": {
+   "en": "No matches",
+   "zh-cn": "没有匹配",
+   "tr-cn": "沒有匹配",
+   "am-en": "No matches"
+  },
+  "grep.bad_regex": {
+   "en": "Invalid pattern (%1)",
+   "zh-cn": "无效的模式（%1）",
+   "tr-cn": "無效的模式（%1）",
+   "am-en": "Invalid pattern (%1)"
+  },
+  "grep.summary": {
+   "en": "%1 match(es) in %2 file(s)",
+   "zh-cn": "%2 个文件中 %1 处匹配",
+   "tr-cn": "%2 個檔案中 %1 處匹配",
+   "am-en": "%1 match(es) in %2 file(s)"
   }
  }
 }

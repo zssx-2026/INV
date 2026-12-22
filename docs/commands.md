@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 48
+- Commands: 49
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -30,6 +30,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`unreg`](#unreg) | `<path>` | Remove a branch registration and its .inv record |
 | [`list`](#list) | `[path]` | List branches, nodes or the files of one branch |
 | [`search`](#search) | `<pattern> [branch]` | Search tracked snapshot content for a pattern |
+| [`grep`](#grep) | `<pattern>` | Search the text of every file in a snapshot |
 | [`rb`](#rb) | `<path> <seq>` | Roll the working tree back to an earlier snapshot |
 | [`export`](#export) | `<seq> [dir]` | Write a snapshot out to a directory without touching the working tree |
 | [`tag`](#tag) | `[name] [seq]` | List, create or delete snapshot tags |
@@ -614,6 +615,40 @@ usage: inv search <pattern> [branch] [options]
   -regex                Treat the pattern as a regular expression
   -limit <n>            Maximum matches to print
   -name                 Match path names only, without reading content
+```
+
+---
+
+## grep
+
+```text
+inv grep <pattern>
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Search the text of every file in a snapshot |
+| 简体中文 | 在快照的所有文件内容里搜索 |
+| 繁體中文 | 在快照的所有檔案內容裡搜尋 |
+| English (US) | Search the text of every file in a snapshot |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-path` | <glob> | Only search matching paths | 只搜索匹配的路径 |
+| `-branch` | <path> | Snapshot branch to search | 搜索的分支 |
+| `-i` | — | Ignore case | 忽略大小写 |
+| `-json` | — | Print the matches as JSON | 以 JSON 输出匹配 |
+
+```text
+$ inv grep -help
+grep - Search the text of every file in a snapshot
+usage: inv grep <pattern> [options]
+  -path <glob>          Only search matching paths
+  -branch <path>        Snapshot branch to search
+  -i                    Ignore case
+  -json                 Print the matches as JSON
 ```
 
 ---
