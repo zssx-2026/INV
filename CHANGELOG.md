@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.0.0 — 2026-12-22
+
+The 2.x line opens with the operation a version control system is judged by:
+merging two lines of work.
+
+### `inv merge <branch> [@seq]`
+- Three-way merge into the current branch. The merge base is the newest
+  snapshot of the target whose *tree* the source also holds (snapshot ids embed
+  the branch, so two branches never share one).
+- Files only one side touched are taken wholesale; files both sides touched are
+  merged line by line with an LCS edit script, and overlapping regions become
+  marker blocks (`<<<<<<<`, `=======`, `>>>>>>>`) that name both branches.
+- Binary files that both sides changed are reported as conflicts instead of
+  being spliced; a file the other side deleted and we kept is left alone.
+- A conflict-free merge commits the merged tree itself (message defaults to
+  `merge <source> into <target>`); a conflict writes the markers, reports the
+  paths and exits 1, leaving the commit to you.
+- `-dry-run` reports without touching the disk, `-json` returns
+  `{target, source, ancestor, written[], deleted[], conflicts[]}`, `-branch`
+  picks the target and `-message` sets the commit message.
+- `tests/merge.js` covers the self-merge refusal, the dry run, a clean merge of
+  a branch-only file, the "nothing to do" second merge, and an overlapping
+  conflict with its markers.
+
+### `GET /api/grep?q=&i=1&path=<glob>`
+- Content search over the head snapshot for the web UI and scripts:
+  `{branch, seq, count, hits[{path, line, text}]}`, binary files skipped, 500
+  hits capped, a bad pattern answers 400.
+
+### Version
+- `VERSION`, the kernel ABI banner and `inv version` all report 2.0.0.
+
 ## 1.14.0 — 2026-12-22
 
 ### Content search

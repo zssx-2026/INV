@@ -4,7 +4,7 @@
 
 Every user-visible message the kernel can print, in all four shipped languages. Placeholders are `%1`…`%3` and are filled positionally; a language that is missing falls back to English.
 
-- Messages: 309
+- Messages: 310
 - Default language: `en`
 
 | Key | English | 简体中文 | 繁體中文 |
@@ -177,6 +177,7 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `login.url_hint` | If it does not open automatically, open this URL: | 若未自动打开，请手动访问： | 若未自動打開，請手動訪問： |
 | `login.wait` | Waiting for authorization | 正在等待授权 | 正在等待授權 |
 | `login.waiting` | Waiting for the Infinity sign-in to complete (up to 5 minutes)... | 正在等待 Infinity 登录完成（最多 5 分钟）... | 正在等待 Infinity 登錄完成（最多 5 分鐘）... |
+| `merge.summary` | %1 file(s) merged, %2 conflict(s) | 合并 %1 个文件，%2 处冲突 | 合併 %1 個檔案，%2 處衝突 |
 | `name.branch` | Archive renamed to {1}. Names are carried by the archive itself: {2}. | 存档已重命名为 {1}。名称由存档本身携带：{2}。 | 存檔已重命名為 {1}。名稱由存檔本身攜帶：{2}。 |
 | `name.same` | The archive already carries this name. | 存档已经使用这个名称。 | 存檔已經使用這個名稱。 |
 | `pull.bad_pack` | Downloaded pack is invalid | 下载的包无效 | 下載的包無效 |

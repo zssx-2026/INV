@@ -1862,6 +1862,12 @@
    "zh-cn": "%2 个文件中 %1 处匹配",
    "tr-cn": "%2 個檔案中 %1 處匹配",
    "am-en": "%1 match(es) in %2 file(s)"
+  },
+  "merge.summary": {
+   "en": "%1 file(s) merged, %2 conflict(s)",
+   "zh-cn": "合并 %1 个文件，%2 处冲突",
+   "tr-cn": "合併 %1 個檔案，%2 處衝突",
+   "am-en": "%1 file(s) merged, %2 conflict(s)"
   }
  }
 }

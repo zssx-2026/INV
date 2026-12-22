@@ -166,6 +166,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!/Restore this version/.test(blobPage.body))
     return finish(1, 'FAIL: the blob page has no restore button');
 
+  // 2.0.0: /api/grep searches the stored text of the head snapshot.
+  const grepApi = await get('/api/grep?q=hello');
+  let grepDoc;
+  try { grepDoc = JSON.parse(grepApi.body); } catch (e) { return finish(1, 'FAIL: /api/grep is not JSON'); }
+  if (grepApi.status !== 200 || grepDoc.count !== 1 || grepDoc.hits[0].path !== 'a.txt')
+    return finish(1, 'FAIL: /api/grep: ' + grepApi.body.slice(0, 200));
+  const grepBad = await get('/api/grep?q=%28');
+  if (grepBad.status !== 400) return finish(1, 'FAIL: /api/grep should reject a bad pattern');
+
   const created = await postJson('/api/tag', { name: 'fromweb', seq: '@1' });
   if (created.status !== 200 || !/"ok":true/.test(created.body))
     return finish(1, 'FAIL: /api/tag create: ' + created.body);

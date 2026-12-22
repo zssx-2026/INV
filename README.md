@@ -100,6 +100,16 @@ inv grep -i -path "src/*" "panic" # scope and ignore case
 inv grep -json "fn main"          # path:line/text objects for scripts
 ```
 
+```powershell
+inv merge feat                    # three-way merge a branch into this one
+inv merge feat -dry-run           # report the merge and write nothing
+inv merge feat -message "take the parser work"   # name the merge snapshot
+```
+
+Files only one side touched are taken whole; files both sides touched are merged
+line by line, and overlapping regions get `<<<<<<<` / `=======` / `>>>>>>>`
+markers with the merge reported as a conflict (exit 1) until you resolve them.
+
 ## Ignoring files
 
 ```powershell

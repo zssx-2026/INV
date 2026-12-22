@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 49
+- Commands: 50
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -22,6 +22,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`push`](#push) | `<url>` | Upload the archive pack to a GitHub release |
 | [`pull`](#pull) | `<url>` | Download the archive pack from a GitHub release |
 | [`log`](#log) | `—` | List snapshots from newest to oldest |
+| [`merge`](#merge) | `<branch> [@seq]` | Three-way merge another branch into this one |
 | [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
 | [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
 | [`blame`](#blame) | `<path> [@seq]` | Show which snapshot last changed each line of a file |
@@ -356,6 +357,40 @@ usage: inv log [options]
   -tags                 Show the tags pointing at each snapshot
   -json                 Print the history as JSON
   -path <glob>          Only snapshots that changed matching paths
+```
+
+---
+
+## merge
+
+```text
+inv merge <branch> [@seq]
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Three-way merge another branch into this one |
+| 简体中文 | 把另一个分支三路合并到当前分支 |
+| 繁體中文 | 把另一個分支三路合併到當前分支 |
+| English (US) | Three-way merge another branch into this one |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-branch` | <path> | Branch to merge into | 合并到哪个分支 |
+| `-message` | <text> | Snapshot message for the merge commit | 合并快照的说明 |
+| `-dry-run` | — | Report the merge without writing | 只报告不写盘 |
+| `-json` | — | Print the merge result as JSON | 以 JSON 输出合并结果 |
+
+```text
+$ inv merge -help
+merge - Three-way merge another branch into this one
+usage: inv merge <branch> [@seq] [options]
+  -branch <path>        Branch to merge into
+  -message <text>       Snapshot message for the merge commit
+  -dry-run              Report the merge without writing
+  -json                 Print the merge result as JSON
 ```
 
 ---

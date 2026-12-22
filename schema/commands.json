@@ -367,6 +367,58 @@
    ]
   },
   {
+   "name": "merge",
+   "args": "<branch> [@seq]",
+   "summary": {
+    "en": "Three-way merge another branch into this one",
+    "zh-cn": "把另一个分支三路合并到当前分支",
+    "tr-cn": "把另一個分支三路合併到當前分支",
+    "am-en": "Three-way merge another branch into this one"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Branch to merge into",
+      "zh-cn": "合并到哪个分支",
+      "tr-cn": "合併到哪個分支",
+      "am-en": "Branch to merge into"
+     }
+    },
+    {
+     "flag": "-message",
+     "arg": "<text>",
+     "summary": {
+      "en": "Snapshot message for the merge commit",
+      "zh-cn": "合并快照的说明",
+      "tr-cn": "合併快照的說明",
+      "am-en": "Snapshot message for the merge commit"
+     }
+    },
+    {
+     "flag": "-dry-run",
+     "arg": "",
+     "summary": {
+      "en": "Report the merge without writing",
+      "zh-cn": "只报告不写盘",
+      "tr-cn": "只報告不寫盤",
+      "am-en": "Report the merge without writing"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the merge result as JSON",
+      "zh-cn": "以 JSON 输出合并结果",
+      "tr-cn": "以 JSON 輸出合併結果",
+      "am-en": "Print the merge result as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "diff",
    "args": "[@a] [@b]",
    "summary": {

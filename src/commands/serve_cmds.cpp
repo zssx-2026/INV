@@ -21,6 +21,7 @@
 #include <ctime>
 #include <map>
 #include <sstream>
+#include <regex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -406,6 +407,7 @@ std::string page_api() {
   inner += "<tr><td><a href=\"/api/entries\">/api/entries</a></td><td>head snapshot entries</td></tr>";
   inner += "<tr><td><a href=\"/api/blame\">/api/blame</a></td><td>line attribution (?path=&amp;seq=)</td></tr>";
   inner += "<tr><td><a href=\"/api/patch\">/api/patch</a></td><td>unified patch (?from=&amp;to=&amp;path=)</td></tr>";
+  inner += "<tr><td><a href=\"/api/grep\">/api/grep</a></td><td>content search (?q=&amp;i=1&amp;path=)</td></tr>";
   inner += "</table>";
   return page_shell("API", "API", inner);
 }
@@ -1828,6 +1830,74 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
           arr.push(item);
         }
         out.set("lines", arr);
+        respond(200, out.dump(2), ctype);
+        continue;
+      }
+      if (sub == "grep") {
+        const std::string q = query_val("q");
+        const bool icase = query_val("i") == "1" || query_val("i") == "true";
+        const std::string glob = query_val("path");
+        Json out = Json::object();
+        out.set("branch", Json(branch_path));
+        out.set("query", Json(q));
+        if (q.empty()) {
+          out.set("error", Json("grep needs ?q=<pattern>"));
+          respond(400, out.dump(2), ctype);
+          continue;
+        }
+        std::regex re;
+        try {
+          re = std::regex(q, std::regex::ECMAScript |
+                                 (icase ? std::regex::icase : std::regex::ECMAScript));
+        } catch (const std::regex_error& e) {
+          out.set("error", Json(std::string("invalid pattern: ") + e.what()));
+          respond(400, out.dump(2), ctype);
+          continue;
+        }
+        const auto head = a.head(branch_path);
+        if (!head) {
+          out.set("error", Json("this branch has no snapshot"));
+          respond(404, out.dump(2), ctype);
+          continue;
+        }
+        Json hits = Json::array();
+        std::size_t found = 0;
+        for (const auto& e : head->entries) {
+          if (found >= 500) break;
+          if (e.dir || e.size > 4u * 1024u * 1024u) continue;
+          if (!glob.empty() && !gen::glob_match(glob, e.path)) continue;
+          std::string data;
+          if (!a.objects().get(e.sha, data)) continue;
+          bool binary = false;
+          for (std::size_t i = 0; i < data.size() && i < 8192; ++i) {
+            if (data[i] == '\0') {
+              binary = true;
+              break;
+            }
+          }
+          if (binary) continue;
+          std::size_t line_no = 0;
+          std::size_t at = 0;
+          while (at <= data.size()) {
+            const std::size_t nl = data.find('\n', at);
+            const std::string line =
+                nl == std::string::npos ? data.substr(at) : data.substr(at, nl - at);
+            ++line_no;
+            if (std::regex_search(line, re)) {
+              Json hit = Json::object();
+              hit.set("path", Json(e.path));
+              hit.set("line", Json(static_cast<i64>(line_no)));
+              hit.set("text", Json(line));
+              hits.push(hit);
+              if (++found >= 500) break;
+            }
+            if (nl == std::string::npos) break;
+            at = nl + 1;
+          }
+        }
+        out.set("seq", Json(head->seq));
+        out.set("count", Json(static_cast<i64>(found)));
+        out.set("hits", hits);
         respond(200, out.dump(2), ctype);
         continue;
       }
