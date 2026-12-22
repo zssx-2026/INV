@@ -1832,6 +1832,18 @@
    "zh-cn": "快照里没有匹配的路径",
    "tr-cn": "快照裡沒有匹配的路徑",
    "am-en": "No path in the snapshot matches"
+  },
+  "blame.no_path": {
+   "en": "No such path in the snapshot (%1)",
+   "zh-cn": "快照里没有这个路径（%1）",
+   "tr-cn": "快照裡沒有這個路徑（%1）",
+   "am-en": "No such path in the snapshot (%1)"
+  },
+  "blame.directory": {
+   "en": "blame needs a file, not a directory (%1)",
+   "zh-cn": "blame 需要文件而不是目录（%1）",
+   "tr-cn": "blame 需要檔案而不是目錄（%1）",
+   "am-en": "blame needs a file, not a directory (%1)"
   }
  }
 }

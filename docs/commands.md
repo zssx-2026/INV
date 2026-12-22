@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 47
+- Commands: 48
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -24,6 +24,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`log`](#log) | `—` | List snapshots from newest to oldest |
 | [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
 | [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
+| [`blame`](#blame) | `<path> [@seq]` | Show which snapshot last changed each line of a file |
 | [`reg`](#reg) | `<path>` | Register a directory as a branch (requires an initialised workspace; writes .inv/<id>.inv) |
 | [`name`](#name) | `[<name>]` | Show or change the archive name; a workspace registered at the archive root maps to /<name> |
 | [`unreg`](#unreg) | `<path>` | Remove a branch registration and its .inv record |
@@ -418,6 +419,36 @@ usage: inv restore <path> [@seq] [options]
   -branch <path>        Snapshot branch to read from
   -dry-run              Print what would be restored
   -json                 Print the restored paths as JSON
+```
+
+---
+
+## blame
+
+```text
+inv blame <path> [@seq]
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Show which snapshot last changed each line of a file |
+| 简体中文 | 显示文件每一行最后被哪个快照修改 |
+| 繁體中文 | 顯示檔案每一行最後被哪個快照修改 |
+| English (US) | Show which snapshot last changed each line of a file |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-branch` | <path> | Branch to read history from | 读取历史的分支 |
+| `-json` | — | Print the attribution as JSON | 以 JSON 输出归属 |
+
+```text
+$ inv blame -help
+blame - Show which snapshot last changed each line of a file
+usage: inv blame <path> [@seq] [options]
+  -branch <path>        Branch to read history from
+  -json                 Print the attribution as JSON
 ```
 
 ---

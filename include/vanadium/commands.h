@@ -50,6 +50,7 @@ int cmd_pull(App&, const std::vector<std::string>&);
 int cmd_log(App&, const std::vector<std::string>&);
 int cmd_diff(App&, const std::vector<std::string>&);
 int cmd_restore(App&, const std::vector<std::string>&);
+int cmd_blame(App&, const std::vector<std::string>&);
 int cmd_reg(App&, const std::vector<std::string>&);
 int cmd_name(App&, const std::vector<std::string>&);
 int cmd_unreg(App&, const std::vector<std::string>&);

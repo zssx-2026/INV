@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.9.0 — 2026-12-22
+
+### Line attribution
+- `inv blame <path> [@seq]` replays a file's versions through an LCS line map
+  and prints which snapshot last touched each line: `@seq  sha  line  text`.
+  Untouched lines keep the snapshot that introduced them, rewritten lines belong
+  to the version that rewrote them, and a file that disappears and comes back
+  starts over. `-json` returns `{archive, branch, seq, path, lines[]}` with the
+  snapshot id and message per line, `-branch` reads another branch, and Windows
+  separators or a leading `./` are accepted.
+- `tests/blame.js` covers the three-way attribution, the historical `@seq`
+  target, the JSON shape, and the missing-path / missing-snapshot / deleted-file
+  errors.
+
+### Deletions finally reach the snapshot
+- `inv status` counted a removed file as `D`, but `inv reg` compared only the
+  written entries, so a folder whose single change was a deletion answered
+  "already in the archive" and kept the file in the snapshot forever. A removal
+  now commits: the snapshot drops the path, `status` goes clean, and `blame` /
+  `restore` agree with the tree.
+
 ## 1.8.0 — 2026-12-22
 
 ### Snapshot services

@@ -4,7 +4,7 @@
 
 Every user-visible message the kernel can print, in all four shipped languages. Placeholders are `%1`…`%3` and are filled positionally; a language that is missing falls back to English.
 
-- Messages: 304
+- Messages: 306
 - Default language: `en`
 
 | Key | English | 简体中文 | 繁體中文 |
@@ -13,6 +13,8 @@ Every user-visible message the kernel can print, in all four shipped languages. 
 | `active.none` | No active environment (run: inv active <dir>) | 没有激活的环境（运行 inv active <目录>） | 沒有激活的環境（運行 inv active <目錄>） |
 | `active.set` | Activated %1 at %2 (branch %3) | 已激活 %1（%2，分支 %3） | 已激活 %1（%2，分支 %3） |
 | `archive.not_found` | Archive not found | 未找到存档 | 未找到存檔 |
+| `blame.directory` | blame needs a file, not a directory (%1) | blame 需要文件而不是目录（%1） | blame 需要檔案而不是目錄（%1） |
+| `blame.no_path` | No such path in the snapshot (%1) | 快照里没有这个路径（%1） | 快照裡沒有這個路徑（%1） |
 | `cli.missing_arg` | Missing argument for | 缺少参数 | 缺少參數 |
 | `cli.no_command` | Unknown command | 未知命令 | 未知命令 |
 | `cli.suggest` | Did you mean: %1 | 你可能想用：%1 | 你可能想用：%1 |

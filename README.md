@@ -89,6 +89,9 @@ inv diff @12 @13 -name-only       # just the paths
 inv diff @12 @13 -path "src/*"    # limit the comparison
 inv restore config.toml @12       # put one file back from a snapshot
 inv restore "src/*.h" -dry-run    # report first, write nothing
+
+inv blame src/main.cpp            # which snapshot last touched each line
+inv blame src/main.cpp @12 -json  # the same attribution, machine-readable
 ```
 
 ## Ignoring files

@@ -451,6 +451,38 @@
    ]
   },
   {
+   "name": "blame",
+   "args": "<path> [@seq]",
+   "summary": {
+    "en": "Show which snapshot last changed each line of a file",
+    "zh-cn": "显示文件每一行最后被哪个快照修改",
+    "tr-cn": "顯示檔案每一行最後被哪個快照修改",
+    "am-en": "Show which snapshot last changed each line of a file"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Branch to read history from",
+      "zh-cn": "读取历史的分支",
+      "tr-cn": "讀取歷史的分支",
+      "am-en": "Branch to read history from"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the attribution as JSON",
+      "zh-cn": "以 JSON 输出归属",
+      "tr-cn": "以 JSON 輸出歸屬",
+      "am-en": "Print the attribution as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "reg",
    "args": "<path>",
    "summary": {
