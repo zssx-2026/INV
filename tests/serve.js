@@ -123,6 +123,26 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (hist.status !== 200 || !/register/.test(hist.body))
     return finish(1, 'FAIL: /history does not list the snapshot');
 
+  // 1.11.0: blame and patch over HTTP. a.txt gained a line after @1, so line 1
+  // still belongs to @1 and line 2 is the working-tree change.
+  const blameDoc = await get('/api/blame?path=a.txt');
+  if (blameDoc.status !== 200) return finish(1, 'FAIL: /api/blame status ' + blameDoc.status);
+  let blame;
+  try { blame = JSON.parse(blameDoc.body); } catch (e) { return finish(1, 'FAIL: /api/blame is not JSON'); }
+  if (!Array.isArray(blame.lines) || blame.lines.length !== 1 || blame.lines[0].seq !== 1)
+    return finish(1, 'FAIL: /api/blame attribution: ' + blameDoc.body.slice(0, 200));
+
+  const blamePage = await get('/blame?path=a.txt');
+  if (blamePage.status !== 200 || !/hello/.test(blamePage.body) || !/@1/.test(blamePage.body))
+    return finish(1, 'FAIL: /blame page: ' + blamePage.body.slice(0, 200));
+
+  const blameMissing = await get('/api/blame?path=nope.txt');
+  if (blameMissing.status !== 404) return finish(1, 'FAIL: /api/blame on a missing path should 404');
+
+  const patchApi = await get('/api/patch');
+  if (patchApi.status !== 200 || !/^--- a\/a\.txt$/m.test(patchApi.body) || !/^\+changed$/m.test(patchApi.body))
+    return finish(1, 'FAIL: /api/patch: ' + patchApi.body.slice(0, 200));
+
   const created = await postJson('/api/tag', { name: 'fromweb', seq: '@1' });
   if (created.status !== 200 || !/"ok":true/.test(created.body))
     return finish(1, 'FAIL: /api/tag create: ' + created.body);

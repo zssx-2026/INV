@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.11.0 — 2026-12-22
+
+### Blame and patches on the web
+- `GET /api/blame?path=&seq=&branch=` returns the same attribution `inv blame`
+  prints, as `{branch, seq, path, lines[{line, seq, sha, message, text}]}`;
+  a path that is not a file of that snapshot answers 404 with an error object.
+- `GET /api/patch[?from=@a&to=@b&path=glob]` returns a unified patch —
+  working tree against head by default, or between two sequences — as
+  `text/plain`, so a browser or a script can pipe it straight into `patch -p1`.
+- `/blame?path=&seq=` renders the attribution as a table that links each run of
+  lines to its commit page, and `/api` now lists both endpoints.
+- The patch builders behind `inv diff -p`, `/api/patch` and the snapshot
+  comparison are one implementation (`working_tree_patch`, `snapshot_patch`), so
+  the CLI and the server cannot drift apart.
+- `tests/serve.js` exercises the blame page, both endpoints and the 404.
+
 ## 1.10.0 — 2026-12-22
 
 ### Patches and whole-snapshot restore

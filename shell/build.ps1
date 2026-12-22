@@ -64,7 +64,7 @@ function Find-Windres {
     foreach ($cache in @('build\rel\CMakeCache.txt', 'build\cmake\CMakeCache.txt')) {
         $path = Join-Path $root $cache
         if (-not (Test-Path $path)) { continue }
-        $line = Select-String -LiteralPath $path -Pattern '^CMAKE_CXX_COMPILER:FILEPATH=' | Select-Object -First 1
+        $line = Select-String -LiteralPath $path -Pattern '^CMAKE_CXX_COMPILER(:[A-Z]+)?=' | Select-Object -First 1
         if ($line) { $candidates += (Join-Path (Split-Path -Parent ($line.Line -split '=', 2)[1]) 'windres.exe') }
     }
     $onPath = Get-Command windres.exe -ErrorAction SilentlyContinue

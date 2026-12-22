@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include "core.h"
+#include "store.h"
 #include "i18n.h"
 #include "settings.h"
 #include "ui.h"
@@ -37,6 +38,24 @@ std::string opt_value(const std::vector<std::string>& args, const std::string& k
                       const std::string& def = {});
 bool has_flag(const std::vector<std::string>& args, const std::string& flag);
 void print_help(App& app, const std::string& command);
+
+/* 1.11.0: line attribution, shared by "inv blame" and the serve API. */
+struct BlameLine {
+  i64 seq = 0;
+  std::string sha;
+  std::string message;
+  std::string text;
+};
+/* Fills <out> with one entry per line of <path> at <seq> of <branch>. Returns
+   false when the path is not a file of that snapshot. */
+bool blame_lines(Archive& a, const std::string& branch, i64 seq, const std::string& path,
+                 std::vector<BlameLine>& out);
+
+/* Unified patch text (head -> disk, or @from -> @to) for paths matching <glob>;
+   an empty glob means every path. */
+std::string working_tree_patch(Archive& a, const std::string& branch, const std::string& glob);
+std::string snapshot_patch(Archive& a, const std::string& branch, i64 from, i64 to,
+                           const std::string& glob);
 
 /* Individual commands, one translation unit per family under src/commands. */
 int cmd_help(App&, const std::vector<std::string>&);

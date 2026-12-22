@@ -402,6 +402,8 @@ std::string page_api() {
   inner += "<tr><td><a href=\"/api/history\">/api/history</a></td><td>snapshot history</td></tr>";
   inner += "<tr><td><a href=\"/api/branches\">/api/branches</a></td><td>branch list</td></tr>";
   inner += "<tr><td><a href=\"/api/entries\">/api/entries</a></td><td>head snapshot entries</td></tr>";
+  inner += "<tr><td><a href=\"/api/blame\">/api/blame</a></td><td>line attribution (?path=&amp;seq=)</td></tr>";
+  inner += "<tr><td><a href=\"/api/patch\">/api/patch</a></td><td>unified patch (?from=&amp;to=&amp;path=)</td></tr>";
   inner += "</table>";
   return page_shell("API", "API", inner);
 }
@@ -463,6 +465,48 @@ std::string page_blob(Archive& a, const std::string& branch_path, i64 seq,
   }
   inner += "</ul>";
   return page_shell("Blob", "History", inner);
+}
+
+/* 1.11.0: line attribution for the web UI, the same walk "inv blame" does. */
+std::string page_blame(Archive& a, const std::string& branch_path, i64 seq,
+                       const std::string& want_path) {
+  const std::string branch = branch_path.empty() ? "/" : branch_path;
+  if (seq <= 0) {
+    const auto h = a.head(branch);
+    seq = h ? h->seq : 0;
+  }
+  if (want_path.empty()) {
+    return page_shell("Blame", "History",
+                      "<h1>Blame</h1><p class=\"muted\">Pass ?path=&lt;file&gt; (and optionally "
+                      "&amp;seq=&lt;n&gt;) to see which snapshot last touched each line.</p>");
+  }
+  std::vector<BlameLine> lines;
+  std::string inner = "<h1>" + html_escape(want_path) + " <span class=\"muted\">" +
+                      html_escape(branch) + "@" + std::to_string(seq) + "</span></h1>";
+  if (!blame_lines(a, branch, seq, want_path, lines)) {
+    inner += "<div class=\"blank\">No such file in that snapshot.</div>";
+    return page_shell("Blame", "History", inner);
+  }
+  inner += "<p class=\"muted\">" + std::to_string(lines.size()) + " lines &middot; <a href=\"/blob?branch=" +
+           html_escape(branch) + "&seq=" + std::to_string(seq) + "&path=" + html_escape(want_path) +
+           "\">open the version</a></p>";
+  inner += "<table><tr><th>Snapshot</th><th>#</th><th>Line</th></tr>";
+  i64 last_seq = -1;
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    const BlameLine& l = lines[i];
+    inner += "<tr>";
+    if (l.seq != last_seq) {
+      inner += "<td><a href=\"/commit/" + html_escape(l.sha) + "\" title=\"" +
+               html_escape(l.message) + "\">@" + std::to_string(l.seq) + "</a></td>";
+      last_seq = l.seq;
+    } else {
+      inner += "<td></td>";
+    }
+    inner += "<td class=\"muted\">" + std::to_string(i + 1) + "</td><td><code>" +
+             html_escape(l.text) + "</code></td></tr>";
+  }
+  inner += "</table>";
+  return page_shell("Blame", "History", inner);
 }
 
 /* Tags page: every label in the archive, with the snapshot it points at. */
@@ -1629,6 +1673,65 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
     if (starts_with(target, "/api/")) {
       const std::string sub = target.substr(5);
       ctype = "application/json";
+      const auto query_val = [&query](const char* key) -> std::string {
+        const std::string needle = std::string(key) + "=";
+        const std::size_t k = query.find(needle);
+        if (k == std::string::npos) return std::string();
+        std::string raw = query.substr(k + needle.size());
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        return url_decode(raw);
+      };
+      if (sub == "blame") {
+        std::string b = query_val("branch");
+        if (b.empty()) b = branch_path.empty() ? "/" : branch_path;
+        i64 seq = std::atoll(query_val("seq").c_str());
+        if (seq <= 0) {
+          const auto h = a.head(b);
+          seq = h ? h->seq : 0;
+        }
+        std::vector<BlameLine> lines;
+        const std::string path = query_val("path");
+        Json out = Json::object();
+        out.set("branch", Json(b));
+        out.set("seq", Json(seq));
+        out.set("path", Json(path));
+        if (seq <= 0 || path.empty() || !blame_lines(a, b, seq, path, lines)) {
+          out.set("error", Json("no such file in that snapshot"));
+          respond(404, out.dump(2), ctype);
+          continue;
+        }
+        Json arr = Json::array();
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+          Json item = Json::object();
+          item.set("line", Json(static_cast<i64>(i + 1)));
+          item.set("seq", Json(lines[i].seq));
+          item.set("sha", Json(lines[i].sha));
+          item.set("message", Json(lines[i].message));
+          item.set("text", Json(lines[i].text));
+          arr.push(item);
+        }
+        out.set("lines", arr);
+        respond(200, out.dump(2), ctype);
+        continue;
+      }
+      if (sub == "patch") {
+        std::string b = query_val("branch");
+        if (b.empty()) b = branch_path.empty() ? "/" : branch_path;
+        const std::string from_text = query_val("from");
+        const std::string to_text = query_val("to");
+        const std::string glob = query_val("path");
+        std::string body;
+        if (!from_text.empty() && !to_text.empty()) {
+          body = snapshot_patch(a, b, std::atoll(from_text.c_str()), std::atoll(to_text.c_str()),
+                                glob);
+        } else {
+          body = working_tree_patch(a, b, glob);
+        }
+        if (body.empty()) body = "no changes\n";
+        respond(200, body, "text/plain; charset=utf-8");
+        continue;
+      }
       if (sub == "branches" || sub == "history" || sub == "heads" || sub == "entries") {
         respond(200, api_json(a, branch_path, sub, entries), ctype);
       } else if (sub == "info") {
@@ -1749,6 +1852,20 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         seq = h ? h->seq : 0;
       }
       respond(200, page_blob(a, b, seq, query_val("path")), ctype);
+    } else if (target == "/blame") {
+      const auto query_val = [&query](const char* key) -> std::string {
+        const std::string needle = std::string(key) + "=";
+        const std::size_t k = query.find(needle);
+        if (k == std::string::npos) return std::string();
+        std::string raw = query.substr(k + needle.size());
+        const std::size_t amp = raw.find('&');
+        if (amp != std::string::npos) raw = raw.substr(0, amp);
+        return url_decode(raw);
+      };
+      std::string b = query_val("branch");
+      if (b.empty()) b = branch_path;
+      respond(200, page_blame(a, b, std::atoll(query_val("seq").c_str()), query_val("path")),
+              ctype);
     } else if (target == "/tags") {
       respond(200, page_tags(a), ctype);
     } else if (target == "/compare") {
