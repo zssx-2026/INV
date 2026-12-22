@@ -100,6 +100,40 @@ const reg = async (extra) => {
       !conflicted.includes('>>>>>>>') || !conflicted.includes('C') || !conflicted.includes('B'))
     return finish(1, 'FAIL: conflict markers missing: ' + conflicted);
 
+  // 2.1.0: the conflict leaves state that status reports and -continue/-abort clear.
+  const during = await run(['status', '-json']);
+  const duringDoc = json(during.out);
+  if (!duringDoc || !duringDoc.merge || duringDoc.merge.conflicts.join() !== 'f.txt')
+    return finish(1, 'FAIL: status does not report the merge: ' + during.out);
+  if (!/Merging \/branches\/feat/.test((await run(['status'])).out))
+    return finish(1, 'FAIL: status text does not mention the merge');
+
+  const stuck = await run(['merge', '-continue']);
+  if (stuck.code === 0 || !/conflict markers/.test(stuck.out))
+    return finish(1, 'FAIL: -continue with markers should refuse: ' + stuck.out);
+
+  fs.writeFileSync(path.join(arch, 'f.txt'), 'RESOLVED\nb\nc\n');
+  const continued = await run(['merge', '-continue', '-message', 'resolved by hand']);
+  if (continued.code !== 0) return finish(1, 'FAIL: merge -continue: ' + continued.out);
+  const afterContinue = await run(['log', '-oneline']);
+  if (!/resolved by hand/.test(afterContinue.out))
+    return finish(1, 'FAIL: -continue did not commit with the message: ' + afterContinue.out);
+  if ((await run(['status', '-json'])).out.includes('"merge"'))
+    return finish(1, 'FAIL: the merge state survived -continue');
+
+  // -abort puts the target tree back and forgets the merge.
+  write('f.txt', 'B\nb\nc\n');
+  await reg(['-branch', '/branches/feat']);
+  write('f.txt', 'D\nb\nc\n');
+  await reg();
+  const clash2 = await run(['merge', 'feat']);
+  if (clash2.code !== 1) return finish(1, 'FAIL: second conflict did not happen');
+  const aborted = await run(['merge', '-abort']);
+  if (aborted.code !== 0 || read('f.txt') !== 'D\nb\nc\n')
+    return finish(1, 'FAIL: merge -abort: ' + aborted.out);
+  if ((await run(['status', '-json'])).out.includes('"merge"'))
+    return finish(1, 'FAIL: -abort left the merge state behind');
+
   const missing = await run(['merge', 'nope']);
   if (missing.code === 0) return finish(1, 'FAIL: merging a missing branch succeeded');
 

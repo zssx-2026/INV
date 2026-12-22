@@ -415,6 +415,26 @@
       "tr-cn": "以 JSON 輸出合併結果",
       "am-en": "Print the merge result as JSON"
      }
+    },
+    {
+     "flag": "-continue",
+     "arg": "",
+     "summary": {
+      "en": "Commit a resolved merge",
+      "zh-cn": "提交已解决冲突的合并",
+      "tr-cn": "提交已解決衝突的合併",
+      "am-en": "Commit a resolved merge"
+     }
+    },
+    {
+     "flag": "-abort",
+     "arg": "",
+     "summary": {
+      "en": "Undo an in-progress merge",
+      "zh-cn": "撤销进行中的合并",
+      "tr-cn": "撤銷進行中的合併",
+      "am-en": "Undo an in-progress merge"
+     }
     }
    ]
   },

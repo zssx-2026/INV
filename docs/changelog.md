@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.1.0 — 2026-12-22
+
+### A merge you can stop, resume and undo
+- A conflicting `inv merge` now records its state in `<archive>/.inv/merge.json`
+  (source, target, ancestor, message, conflicted paths), so the merge survives
+  the shell exiting.
+- `inv status` says `Merging <source> into <target> — resolve the conflicts, then
+  run "inv merge -continue" or "inv merge -abort"`, and `status -json` carries a
+  `merge` object with the same facts.
+- `inv merge -continue [-message]` refuses while any recorded file still holds
+  `<<<<<<<` markers (listing them, exit 1) and otherwise commits the resolved
+  tree, defaulting to the message recorded when the merge started.
+- `inv merge -abort` restores the target branch's head over the working tree and
+  drops the state, so a merge you regret leaves nothing behind.
+- `tests/merge.js` covers the status reporting, the marker refusal, a successful
+  `-continue` (including its message) and `-abort`.
+
 ## 2.0.0 — 2026-12-22
 
 The 2.x line opens with the operation a version control system is judged by:

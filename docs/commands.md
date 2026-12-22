@@ -382,6 +382,8 @@ inv merge <branch> [@seq]
 | `-message` | <text> | Snapshot message for the merge commit | 合并快照的说明 |
 | `-dry-run` | — | Report the merge without writing | 只报告不写盘 |
 | `-json` | — | Print the merge result as JSON | 以 JSON 输出合并结果 |
+| `-continue` | — | Commit a resolved merge | 提交已解决冲突的合并 |
+| `-abort` | — | Undo an in-progress merge | 撤销进行中的合并 |
 
 ```text
 $ inv merge -help
@@ -391,6 +393,8 @@ usage: inv merge <branch> [@seq] [options]
   -message <text>       Snapshot message for the merge commit
   -dry-run              Report the merge without writing
   -json                 Print the merge result as JSON
+  -continue             Commit a resolved merge
+  -abort                Undo an in-progress merge
 ```
 
 ---
