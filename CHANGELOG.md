@@ -1,5 +1,35 @@
 # Changelog
 
+## 2.2.0 — 2026-12-25
+
+### `inv cdn <path> [port]` — a file on a link
+- Publishes one file over HTTP and prints the three lines the caller asked for:
+  `File [<name>] was published.` with its link, `One device from <ip> has
+  connected.` per client, and a one-second stats line carrying the transfer
+  speed, bytes sent, connected devices, uptime, peak rate and the file's size.
+- `Range: bytes=…` answers 206 with the right `Content-Range`, so downloaders and
+  players can resume; each device gets its own thread; `-duration <sec>` and
+  `-once` stop the server, `-bind <addr>` picks the interface, `-json` prints
+  the totals.
+- `tests/cdn.js` downloads the whole file (byte-for-byte), checks a range
+  request and asserts all four output shapes.
+
+### `inv cherry-pick <@seq>`
+- Replays a single snapshot's change onto the current branch through the same
+  three-way apply `inv merge` uses: one-sided files are taken whole, two-sided
+  files merge by line, overlaps become conflict markers (exit 1, no commit) and
+  a clean result commits itself with `cherry-pick <branch>@<seq> (<message>)`.
+- `-branch` picks the source, `-target` the destination, `-dry-run` reports,
+  `-json` returns the change lists. `tests/cherry-pick.js` covers all of it.
+
+### Install on every release
+- `tools/install-local.ps1` installs the whole payload (inv.exe, the kernel DLL,
+  docs, data, web pages, the Java runtime) into `%LOCALAPPDATA%\Programs\inv`,
+  prepends that directory to the user PATH and leaves `uninstall.ps1` behind —
+  no elevation, so no UAC prompt. Every release runs it.
+- `installer/build.ps1` now writes the build version into the payload's VERSION
+  file, so an installed copy reports the release it came from instead of 0.6.9.
+
 ## 2.1.0 — 2026-12-22
 
 ### A merge you can stop, resume and undo
