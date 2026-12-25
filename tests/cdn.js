@@ -103,6 +103,74 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const missing = await run(['cdn', 'nope.bin', String(port + 1), '-duration', '1']);
   if (missing.code === 0) return finish(1, 'FAIL: cdn published a missing file');
 
+  // 2.4.0: a folder publish serves a listing page and every file under it.
+  fs.mkdirSync(path.join(arch, 'pub', 'sub'), { recursive: true });
+  fs.writeFileSync(path.join(arch, 'pub', 'one.txt'), 'one\n');
+  fs.writeFileSync(path.join(arch, 'pub', 'sub', 'two.txt'), 'two\n');
+  if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: reg for the folder publish');
+
+  const folderPort = port + 2;
+  let folderLog = '';
+  const folder = spawn(INV, ['cdn', 'pub', String(folderPort), '-duration', '15'], {
+    cwd: arch,
+    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
+    windowsHide: true,
+  });
+  folder.stdout.on('data', (d) => { folderLog += d.toString(); });
+  folder.stderr.on('data', (d) => { folderLog += d.toString(); });
+  const folderExited = new Promise((resolve) => folder.on('exit', resolve));
+  for (let i = 0; i < 40 && !/was published/.test(folderLog); ++i) await sleep(150);
+  if (!/Folder: 2 entries/.test(folderLog)) return finish(1, 'FAIL: folder banner: ' + folderLog);
+
+  const get = (p) => new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port: folderPort, path: p }, (res) => {
+      const chunks = [];
+      res.on('data', (d) => chunks.push(d));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => req.destroy(new Error('timeout')));
+  });
+  const listing = await get('/');
+  if (listing.status !== 200 || !/one\.txt/.test(listing.body) || !/sub\//.test(listing.body))
+    return finish(1, 'FAIL: folder listing: ' + listing.body.slice(0, 200));
+  const inner = await get('/sub/two.txt');
+  if (inner.status !== 200 || inner.body !== 'two\n')
+    return finish(1, 'FAIL: folder file: ' + inner.status + ' ' + JSON.stringify(inner.body));
+  const notFound = await get('/nope.txt');
+  if (notFound.status !== 404) return finish(1, 'FAIL: missing file should 404, got ' + notFound.status);
+
+  // -password gates every request behind ?k=
+  folder.kill();
+  await folderExited;
+  const keyPort = port + 4;
+  let keyLog = '';
+  const keyed = spawn(INV, ['cdn', 'pub/one.txt', String(keyPort), '-password', 's3cret', '-duration', '10'], {
+    cwd: arch,
+    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
+    windowsHide: true,
+  });
+  keyed.stdout.on('data', (d) => { keyLog += d.toString(); });
+  keyed.stderr.on('data', (d) => { keyLog += d.toString(); });
+  const keyedExited = new Promise((resolve) => keyed.on('exit', resolve));
+  for (let i = 0; i < 40 && !/was published/.test(keyLog); ++i) await sleep(150);
+  const keyGet = (p) => new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port: keyPort, path: p }, (res) => {
+      const chunks = [];
+      res.on('data', (d) => chunks.push(d));
+      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
+    });
+    req.on('error', reject);
+    req.setTimeout(15000, () => req.destroy(new Error('timeout')));
+  });
+  if ((await keyGet('/one.txt')).status !== 401)
+    return finish(1, 'FAIL: password publish answered without the key');
+  const withKey = await keyGet('/one.txt?k=s3cret');
+  if (withKey.status !== 200 || withKey.body !== 'one\n')
+    return finish(1, 'FAIL: password publish with the key: ' + withKey.status + ' ' + JSON.stringify(withKey.body));
+  keyed.kill();
+  await keyedExited;
+
   const noArg = await run(['cdn']);
   if (noArg.code === 0) return finish(1, 'FAIL: cdn without a path succeeded');
 

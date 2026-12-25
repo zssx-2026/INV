@@ -57,7 +57,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`bench`](#bench) | `—` | Measure hashing, compression and IO throughput |
 | [`completion`](#completion) | `—` | Print a shell completion script |
 | [`serve`](#serve) | `[path]` | Start an INV web server for the archive |
-| [`cdn`](#cdn) | `<path> [port]` | Publish one file over HTTP for other devices |
+| [`cdn`](#cdn) | `<path> [port]` | Publish one file or folder over HTTP for other devices |
 | [`update`](#update) | `—` | Check for and install new versions from the release channel |
 | [`compact`](#compact) | `<path>` | Rewrite archive objects at a chosen compression level |
 | [`info`](#info) | `—` | Show current version information |
@@ -1469,25 +1469,27 @@ inv cdn <path> [port]
 
 | Language | Summary |
 | --- | --- |
-| English | Publish one file over HTTP for other devices |
-| 简体中文 | 把一个文件发布成 HTTP 直链供其他设备下载 |
-| 繁體中文 | 把一個檔案發布成 HTTP 直鏈供其他裝置下載 |
-| English (US) | Publish one file over HTTP for other devices |
+| English | Publish one file or folder over HTTP for other devices |
+| 简体中文 | 把一个文件或文件夹发布成 HTTP 直链供其他设备下载 |
+| 繁體中文 | 把一個檔案或資料夾發布成 HTTP 直鏈供其他裝置下載 |
+| English (US) | Publish one file or folder over HTTP for other devices |
 
 ### Options
 
 | Flag | Argument | English | 简体中文 |
 | --- | --- | --- | --- |
 | `-bind` | <addr> | Interface to listen on (default 0.0.0.0) | 监听地址（默认 0.0.0.0） |
+| `-password` | <key> | Require ?k=<key> on every request | 每个请求都要带 ?k=<口令> |
 | `-duration` | <sec> | Stop after this many seconds | 运行多少秒后停止 |
 | `-once` | — | Stop after the attached devices finish | 所有连接传完后停止 |
 | `-json` | — | Print the transfer totals as JSON | 以 JSON 输出传输统计 |
 
 ```text
 $ inv cdn -help
-cdn - Publish one file over HTTP for other devices
+cdn - Publish one file or folder over HTTP for other devices
 usage: inv cdn <path> [port] [options]
   -bind <addr>          Interface to listen on (default 0.0.0.0)
+  -password <key>       Require ?k=<key> on every request
   -duration <sec>       Stop after this many seconds
   -once                 Stop after the attached devices finish
   -json                 Print the transfer totals as JSON

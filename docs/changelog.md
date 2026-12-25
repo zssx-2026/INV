@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.4.0 — 2026-12-25
+
+### `inv cdn` publishes folders and can require a key
+- A folder works anywhere a file did: `/` answers a listing page (entries with
+  sizes, sub-folders linkable), every file is served under its relative path,
+  and a missing path answers 404 instead of dropping the connection.
+- `-password <key>` (alias `-token`) gates the whole publish: a request without
+  `?k=<key>` gets 401, and the printed Link already carries the key.
+- The banner names what was published (`Folder: N entries, listing at /`) and
+  the stop line reports the request count alongside the bytes sent.
+- `tests/cdn.js` covers the listing page, a nested file, the 404, the 401 and a
+  keyed download.
+
 ## 2.3.0 — 2026-12-25
 
 ### Resolve a merge from the browser

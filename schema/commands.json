@@ -1786,10 +1786,10 @@
    "name": "cdn",
    "args": "<path> [port]",
    "summary": {
-    "en": "Publish one file over HTTP for other devices",
-    "zh-cn": "把一个文件发布成 HTTP 直链供其他设备下载",
-    "tr-cn": "把一個檔案發布成 HTTP 直鏈供其他裝置下載",
-    "am-en": "Publish one file over HTTP for other devices"
+    "en": "Publish one file or folder over HTTP for other devices",
+    "zh-cn": "把一个文件或文件夹发布成 HTTP 直链供其他设备下载",
+    "tr-cn": "把一個檔案或資料夾發布成 HTTP 直鏈供其他裝置下載",
+    "am-en": "Publish one file or folder over HTTP for other devices"
    },
    "options": [
     {
@@ -1800,6 +1800,16 @@
       "zh-cn": "监听地址（默认 0.0.0.0）",
       "tr-cn": "監聽位址（預設 0.0.0.0）",
       "am-en": "Interface to listen on (default 0.0.0.0)"
+     }
+    },
+    {
+     "flag": "-password",
+     "arg": "<key>",
+     "summary": {
+      "en": "Require ?k=<key> on every request",
+      "zh-cn": "每个请求都要带 ?k=<口令>",
+      "tr-cn": "每個請求都要帶 ?k=<口令>",
+      "am-en": "Require ?k=<key> on every request"
      }
     },
     {
