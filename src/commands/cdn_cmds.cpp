@@ -210,6 +210,13 @@ std::string pad_right(std::string s, std::size_t width) {
   return s;
 }
 
+/* A strong-enough validator: size and modification time, quoted. */
+std::string etag_of(const std::string& path) {
+  const i64 size = fs::size(path);
+  const i64 mtime = fs::mtime_ms(path);
+  return "\"" + std::to_string(size) + "-" + std::to_string(mtime) + "\"";
+}
+
 std::string pad_left(const std::string& s, std::size_t width) {
   if (s.size() >= width) return s;
   return std::string(width - s.size(), ' ') + s;
@@ -429,7 +436,6 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     inet_ntop(AF_INET6, &reinterpret_cast<sockaddr_in6*>(&peer)->sin6_addr, peer_text,
               sizeof(peer_text));
   }
-  st.active.fetch_add(1);
   st.requests.fetch_add(1);
 
   std::string req;
@@ -537,6 +543,18 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
   }
 
   const u64 size = static_cast<u64>(fs::size(disk));
+  const std::string etag = etag_of(disk);
+  if (req.find("If-None-Match: " + etag) != std::string::npos) {
+    const std::string head = "HTTP/1.1 304 Not Modified\r\nETag: " + etag +
+                             "\r\nConnection: close\r\n\r\n";
+    send_all(cs, head.data(), head.size(), st);
+    shutdown(cs, SD_SEND);
+    closesocket(cs);
+    st.active.fetch_sub(1);
+    st.any_done = true;
+    return;
+  }
+
   u64 start = 0;
   u64 end = size == 0 ? 0 : size - 1;
   const std::size_t rr = req.find("bytes=");
@@ -573,19 +591,20 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
   if (partial) {
     hn = std::snprintf(header, sizeof(header),
                        "HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\n"
-                       "Content-Length: %llu\r\nAccept-Ranges: bytes\r\n"
+                       "Content-Length: %llu\r\nAccept-Ranges: bytes\r\nETag: %s\r\n"
                        "Content-Range: bytes %llu-%llu/%llu\r\n"
                        "Content-Disposition: attachment; filename=\"%s\"\r\nConnection: close\r\n\r\n",
                        static_cast<unsigned long long>(length),
-                       static_cast<unsigned long long>(start),
+                       etag.c_str(), static_cast<unsigned long long>(start),
                        static_cast<unsigned long long>(end),
                        static_cast<unsigned long long>(size), picked->name.c_str());
   } else {
     hn = std::snprintf(header, sizeof(header),
                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
-                       "Content-Length: %llu\r\nAccept-Ranges: bytes\r\n"
+                       "Content-Length: %llu\r\nAccept-Ranges: bytes\r\nETag: %s\r\n"
                        "Content-Disposition: attachment; filename=\"%s\"\r\nConnection: close\r\n\r\n",
-                       static_cast<unsigned long long>(length), picked->name.c_str());
+                       static_cast<unsigned long long>(length), etag.c_str(),
+                       picked->name.c_str());
   }
   send_all(cs, header, static_cast<std::size_t>(hn), st);
   if (method != "HEAD") {
@@ -630,7 +649,7 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   std::string password;
   for (std::size_t i = 1; i < args.size(); ++i) {
     const std::string& tok = args[i];
-    if (tok == "-duration" || tok == "-bind") {
+    if (tok == "-duration" || tok == "-bind" || tok == "-maxconn" || tok == "-logfile") {
       ++i;
       continue;
     }
@@ -661,6 +680,8 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
     return text.empty() ? 0.0 : std::atof(text.c_str());
   }();
   const bool once = has_flag(args, "-once");
+  const std::string maxconn_text = opt_value(args, "-maxconn", std::string());
+  const int maxconn = maxconn_text.empty() ? 0 : std::atoi(maxconn_text.c_str());
   const std::string logfile = opt_value(args, "-logfile", std::string());
   if (!logfile.empty()) {
     g_log_file = _wfopen(widen(logfile).c_str(), L"ab");
@@ -753,6 +774,18 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       int peer_len = sizeof(peer);
       SOCKET cs = accept(listener, reinterpret_cast<sockaddr*>(&peer), &peer_len);
       if (cs != INVALID_SOCKET) {
+        const int live = st.active.fetch_add(1);
+        if (maxconn > 0 && live >= maxconn) {
+          st.active.fetch_sub(1);
+          const std::string busy =
+              "HTTP/1.1 503 Service Unavailable\r\nRetry-After: 1\r\nContent-Length: 0\r\n"
+              "Connection: close\r\n\r\n";
+          send_all(cs, busy.data(), busy.size(), st);
+          shutdown(cs, SD_SEND);
+          closesocket(cs);
+          cdn_event(st, tr("Error:[503 too many connections]", "错误：[503 连接数已满]"));
+          continue;
+        }
         /* Full-speed sends: no Nagle delay, a wide kernel buffer, and the
            handler reads in 1 MB slabs. */
         BOOL nodelay = TRUE;

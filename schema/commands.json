@@ -1935,6 +1935,16 @@
       "tr-cn": "把控制台每一行追加寫入檔案",
       "am-en": "Append every console line to a file"
      }
+    },
+    {
+     "flag": "-maxconn",
+     "arg": "<n>",
+     "summary": {
+      "en": "Refuse new devices beyond this many connections",
+      "zh-cn": "连接数超过此值时拒绝新设备",
+      "tr-cn": "連線數超過此值時拒絕新裝置",
+      "am-en": "Refuse new devices beyond this many connections"
+     }
     }
    ]
   },

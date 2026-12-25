@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.11.0 — 2026-12-25
+
+### cdn validators and a connection cap
+- Every file answer carries `ETag: "<size>-<mtime>"`, and a request with a
+  matching `If-None-Match` is answered `304 Not Modified` — browsers can now
+  revalidate instead of re-downloading.
+- `-maxconn <n>` caps concurrent devices: further connections get
+  `503 Service Unavailable` with `Retry-After: 1` and an
+  `Error:[503 too many connections]` log line (the slot counter is reserved
+  before the handler thread starts, so the cap is exact).
+- Fixed the option parser swallowing the value of `-maxconn` / `-logfile` as the
+  port number.
+- `tests/cdn.js` checks the ETag header and the 304.
+
 ## 2.10.0 — 2026-12-25
 
 ### cdn at full speed, with a log file and transfer summaries

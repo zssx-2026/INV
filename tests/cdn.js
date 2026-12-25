@@ -102,6 +102,13 @@ async function startCdn(args, commands, waitFor) {
 
   const full = await fetchPort(port, '/blob.bin');
   if (full.status !== 200 || !full.body.equals(payload)) return finish(1, 'FAIL: full download mismatch');
+  // 2.11.0: the response carries an ETag and a conditional request gets 304.
+  const etag = full.headers['etag'];
+  if (!etag) return finish(1, 'FAIL: no ETag header');
+  const notModified = await fetchPort(port, '/blob.bin', { 'If-None-Match': etag });
+  if (notModified.status !== 304)
+    return finish(1, 'FAIL: If-None-Match should answer 304, got ' + notModified.status);
+
   const ranged = await fetchPort(port, '/blob.bin', { Range: 'bytes=100-199' });
   if (ranged.status !== 206 || ranged.body.length !== 100 || !ranged.body.equals(payload.subarray(100, 200)))
     return finish(1, 'FAIL: range request: ' + ranged.status);
