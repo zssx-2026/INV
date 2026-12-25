@@ -175,6 +175,32 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const grepBad = await get('/api/grep?q=%28');
   if (grepBad.status !== 400) return finish(1, 'FAIL: /api/grep should reject a bad pattern');
 
+  // 2.3.0: the conflict panel resolves a real merge conflict from the browser.
+  if ((await run(['reg', '-branch', '/branches/feat', '.'])).code !== 0)
+    return finish(1, 'FAIL: seeding the feat branch');
+  fs.writeFileSync(path.join(arch, 'a.txt'), 'theirs\n');
+  if ((await run(['reg', '-branch', '/branches/feat', '.'])).code !== 0)
+    return finish(1, 'FAIL: feat change');
+  fs.writeFileSync(path.join(arch, 'a.txt'), 'mine\n');
+  if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: main change');
+  if ((await run(['merge', 'feat'])).code !== 1) return finish(1, 'FAIL: merge did not conflict');
+  const conflictsPage = await get('/conflicts');
+  if (conflictsPage.status !== 200 || !/Keep mine/.test(conflictsPage.body) ||
+      !/1 conflicted file/.test(conflictsPage.body))
+    return finish(1, 'FAIL: /conflicts page: ' + conflictsPage.body.slice(0, 200));
+  const resolved = await postJson('/api/resolve', { path: 'a.txt', side: 'theirs' });
+  if (resolved.status !== 200 || !/"ok":true/.test(resolved.body))
+    return finish(1, 'FAIL: /api/resolve: ' + resolved.body);
+  const resolvedText = fs.readFileSync(path.join(arch, 'a.txt'), 'utf8');
+  if (resolvedText.includes('<<<<<<<') || !resolvedText.includes('theirs'))
+    return finish(1, 'FAIL: /api/resolve wrote the wrong side: ' + JSON.stringify(resolvedText));
+  const continued = await postJson('/api/merge/continue', {});
+  if (continued.status !== 200 || !/"ok":true/.test(continued.body))
+    return finish(1, 'FAIL: /api/merge/continue: ' + continued.body);
+  const afterMerge = await run(['log', '-oneline']);
+  if (!/merge branches\/feat/.test(afterMerge.out))
+    return finish(1, 'FAIL: the web merge did not commit: ' + afterMerge.out);
+
   const created = await postJson('/api/tag', { name: 'fromweb', seq: '@1' });
   if (created.status !== 200 || !/"ok":true/.test(created.body))
     return finish(1, 'FAIL: /api/tag create: ' + created.body);

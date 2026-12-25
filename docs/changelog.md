@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.3.0 — 2026-12-25
+
+### Resolve a merge from the browser
+- `/conflicts` reads the pending merge and lists every conflicted file with
+  "Keep mine" / "Take theirs" buttons, plus "Commit the merge" and "Abort the
+  merge".
+- `POST /api/resolve {path, side}` rewrites the file keeping one side of each
+  `<<<<<<< / ======= / >>>>>>>` block; `POST /api/merge/continue` and
+  `POST /api/merge/abort` drive the same code paths as the CLI flags.
+- `tests/serve.js` runs a real conflicting merge, resolves it through the API,
+  commits it from the page's endpoint and checks the snapshot message.
+
 ## 2.2.0 — 2026-12-25
 
 ### `inv cdn <path> [port]` — a file on a link

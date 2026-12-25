@@ -408,6 +408,8 @@ std::string page_api() {
   inner += "<tr><td><a href=\"/api/blame\">/api/blame</a></td><td>line attribution (?path=&amp;seq=)</td></tr>";
   inner += "<tr><td><a href=\"/api/patch\">/api/patch</a></td><td>unified patch (?from=&amp;to=&amp;path=)</td></tr>";
   inner += "<tr><td><a href=\"/api/grep\">/api/grep</a></td><td>content search (?q=&amp;i=1&amp;path=)</td></tr>";
+  inner += "<tr><td><a href=\"/conflicts\">/conflicts</a></td><td>merge conflict panel</td></tr>";
+  inner += "<tr><td><a href=\"/api/resolve\">/api/resolve</a></td><td>take one side of a conflict (POST)</td></tr>";
   inner += "</table>";
   return page_shell("API", "API", inner);
 }
@@ -480,6 +482,91 @@ std::string page_blob(Archive& a, const std::string& branch_path, i64 seq,
   }
   inner += "</ul>";
   return page_shell("Blob", "History", inner);
+}
+
+/* 2.3.0: the merge conflict panel. Reads <archive>/.inv/merge.json (written by
+   a conflicting "inv merge") and lets each file be resolved from the browser. */
+std::string page_conflicts(Archive& a) {
+  const std::string state_path = fs::join(a.data_root(), "merge.json");
+  std::string text;
+  Json state;
+  bool merging = false;
+  if (fs::read_file_opt(state_path, text)) {
+    try {
+      state = Json::parse(text);
+      merging = state.is_object();
+    } catch (...) {
+      merging = false;
+    }
+  }
+  std::string inner = "<h1>Merge conflicts</h1>";
+  if (!merging) {
+    inner += "<div class=\"blank\">No merge is in progress.</div>";
+    return page_shell("Conflicts", "History", inner);
+  }
+  const std::string source = state["source"].as_string();
+  const std::string target = state["target"].as_string();
+  const Json conflicts = state["conflicts"];
+  inner += "<p class=\"muted\">Merging <code>" + html_escape(source) + "</code> into <code>" +
+           html_escape(target) + "</code> &middot; " +
+           std::to_string(conflicts.size()) + " conflicted file(s)</p>";
+  inner += "<table><tr><th>File</th><th>Resolution</th></tr>";
+  for (std::size_t i = 0; i < conflicts.size(); ++i) {
+    const std::string path = conflicts[i].as_string();
+    inner += "<tr><td><code>" + html_escape(path) + "</code></td><td>" +
+             "<button class=\"btn\" onclick=\"invResolve('" + html_escape(path) +
+             "','mine')\">Keep mine</button> " +
+             "<button class=\"btn\" onclick=\"invResolve('" + html_escape(path) +
+             "','theirs')\">Take theirs</button></td></tr>";
+  }
+  inner += "</table>";
+  inner += "<p style=\"margin-top:14px\"><button class=\"btn\" onclick=\"invMerge('continue')\">"
+           "Commit the merge</button> <button class=\"btn\" onclick=\"invMerge('abort')\">"
+           "Abort the merge</button></p>";
+  inner += "<script>"
+           "async function post(u,j){const r=await fetch(u,{method:'POST',"
+           "headers:{'Content-Type':'application/json'},body:JSON.stringify(j)});"
+           "return r.json();}"
+           "async function invResolve(p,s){const j=await post('/api/resolve',{path:p,side:s});"
+           "if(j.ok){location.reload();}else{alert(j.error||'resolve failed');}}"
+           "async function invMerge(action){const j=await post('/api/merge/'+action,{});"
+           "if(j.ok){location.href='/';}else{alert(j.error||('merge '+action+' failed'));}}"
+           "</script>";
+  return page_shell("Conflicts", "History", inner);
+}
+
+/* Pick one side of every conflict block in <text>, leaving the rest alone. */
+std::string resolve_conflict_text(const std::string& text, const std::string& side) {
+  std::vector<std::string> lines;
+  std::size_t at = 0;
+  while (at <= text.size()) {
+    const std::size_t nl = text.find('\n', at);
+    const std::string line = nl == std::string::npos ? text.substr(at) : text.substr(at, nl - at);
+    lines.push_back(line);
+    if (nl == std::string::npos) break;
+    at = nl + 1;
+  }
+  std::string out;
+  int mode = 0;  /* 0 = outside, 1 = mine, 2 = theirs */
+  for (const std::string& line : lines) {
+    if (line.rfind("<<<<<<<", 0) == 0) {
+      mode = 1;  /* the first half of a block is always "mine" */
+      continue;
+    }
+    if (line == "=======" && mode == 1) {
+      mode = 2;
+      continue;
+    }
+    if (line.rfind(">>>>>>>", 0) == 0 && mode != 0) {
+      mode = 0;
+      continue;
+    }
+    if (mode == 2 && side == "mine") continue;
+    if (mode == 1 && side == "theirs") continue;
+    out += line;
+    out += "\n";
+  }
+  return out;
 }
 
 /* 1.11.0: line attribution for the web UI, the same walk "inv blame" does. */
@@ -1638,6 +1725,52 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         respond(code, out, ctype);
         continue;
       }
+      if (target == "/api/resolve") {
+        std::string out;
+        int code = 200;
+        try {
+          const std::string want = field("path");
+          const std::string side = field("side") == "theirs" ? "theirs" : "mine";
+          if (want.empty()) throw Failure(400, "resolve needs a path");
+          const std::string disk = fs::join(a.root(), want);
+          std::string text;
+          if (!fs::read_file_opt(disk, text)) throw Failure(404, "no such file in the working tree");
+          const std::string resolved = resolve_conflict_text(text, side);
+          fs::write_file_atomic(disk, resolved);
+          out = "{\"ok\":true,\"path\":\"" + html_escape(want) + "\",\"side\":\"" + side + "\"}";
+        } catch (const Failure& f) {
+          code = f.code == 404 ? 404 : 400;
+          out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
+        }
+        respond(code, out, ctype);
+        continue;
+      }
+      if (target == "/api/merge/continue" || target == "/api/merge/abort") {
+        std::string out;
+        int code = 200;
+        try {
+          std::vector<std::string> merge_args{"merge"};
+          if (target == "/api/merge/abort") {
+            merge_args.push_back("-abort");
+          } else {
+            merge_args.push_back("-continue");
+            const std::string message = field("message");
+            if (!message.empty()) {
+              merge_args.push_back("-message");
+              merge_args.push_back(message);
+            }
+          }
+          const int rc = cmd_merge(app, merge_args);
+          if (rc != 0) throw Failure(400, "the merge could not be completed");
+          a.reload();
+          out = "{\"ok\":true}";
+        } catch (const Failure& f) {
+          code = 400;
+          out = "{\"ok\":false,\"error\":\"" + html_escape(f.message) + "\"}";
+        }
+        respond(code, out, ctype);
+        continue;
+      }
       if (target == "/api/restore") {
         std::string out;
         int code = 200;
@@ -2038,6 +2171,8 @@ int cmd_serve_impl(App& app, const std::vector<std::string>& args) {
         seq = h ? h->seq : 0;
       }
       respond(200, page_blob(a, b, seq, query_val("path")), ctype);
+    } else if (target == "/conflicts") {
+      respond(200, page_conflicts(a), ctype);
     } else if (target == "/blame") {
       const auto query_val = [&query](const char* key) -> std::string {
         const std::string needle = std::string(key) + "=";
