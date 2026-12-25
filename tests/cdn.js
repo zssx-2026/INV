@@ -192,6 +192,28 @@ async function startCdn(args, commands, waitFor) {
   cjk.child.kill();
   await cjk.exited;
 
+  // 2.9.0: a 404 is logged as Error:[...] and repeated hits merge in one second.
+  const errPort = port + 10;
+  const errSrv = await startCdn(['cdn', 'blob.bin', String(errPort), '-duration', '15'], [], /is started on/);
+  await fetchPort(errPort, '/missing-one.txt');
+  await fetchPort(errPort, '/missing-one.txt');
+  await sleep(2200);
+  const errLog = errSrv.log();
+  if (!errLog.includes('Error:[404 /missing-one.txt not found]') || !errLog.includes('] [2]'))
+    return finish(1, 'FAIL: no 404 error log: ' + errSrv.log());
+  errSrv.child.kill();
+  await errSrv.exited;
+
+  // 2.9.0: add.path accepts a wildcard.
+  const globPort = port + 12;
+  const globSrv = await startCdn(['cdn', 'blob.bin', String(globPort), '-duration', '12'], [], /is started on/);
+  globSrv.child.stdin.write('add.path ' + path.join(arch, '*.txt') + '\n');
+  await sleep(400);
+  if (!/1 file\(s\) is\/are added\./.test(globSrv.log()))
+    return finish(1, 'FAIL: add.path wildcard: ' + globSrv.log());
+  globSrv.child.kill();
+  await globSrv.exited;
+
   const absent = await run(['cdn', 'nope.bin', String(port + 6), '-duration', '1']);
   if (absent.code === 0) return finish(1, 'FAIL: cdn published a missing file');
   const noArg = await run(['cdn']);

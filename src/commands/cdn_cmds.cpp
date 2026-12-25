@@ -327,7 +327,17 @@ void run_command(CdnState& st, const std::string& line) {
   }
   if (cmd.rfind("add", 0) == 0) {
     int count = 0;
-    add_path(st, fs::absolute(rest), &count);
+    /* A wildcard expands over its own folder, so add.path *.wav works. */
+    if (rest.find('*') != std::string::npos || rest.find('?') != std::string::npos) {
+      const std::string abs = fs::absolute(rest);
+      const std::string dir = fs::parent(abs);
+      const std::string pattern = fs::filename(abs);
+      for (const auto& child : fs::list_dir(dir)) {
+        if (gen::glob_match(pattern, child)) add_path(st, fs::join(dir, child), &count);
+      }
+    } else {
+      add_path(st, fs::absolute(rest), &count);
+    }
     say("%1 file(s) is/are added.", "添加了%1个文件。", {std::to_string(count)});
     return;
   }
@@ -451,6 +461,7 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
                       "http://" + local_ip() + ":" + std::to_string(st.port) + target}));
 
   if (!st.password.empty() && key != st.password) {
+    cdn_event(st, fill(tr("Error:[401 %1 needs the key]", "错误：[401 %1 需要口令]"), {target}));
     const std::string head = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n"
                              "WWW-Authenticate: x-cdn-key\r\nConnection: close\r\n\r\n";
     send_all(cs, head.data(), head.size(), st);
@@ -498,6 +509,7 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     }
   }
   if (picked == nullptr || !fs::is_file(disk)) {
+    cdn_event(st, fill(tr("Error:[404 %1 not found]", "错误：[404 找不到 %1]"), {target}));
     const std::string body = "<h1>404</h1>";
     char head[256];
     const int hn = std::snprintf(head, sizeof(head),
@@ -534,6 +546,7 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     }
   }
   if (size == 0 || start > end) {
+    cdn_event(st, fill(tr("Error:[416 bad range for %1]", "错误：[416 %1 的范围无效]"), {target}));
     const std::string head = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Length: 0\r\n\r\n";
     send_all(cs, head.data(), head.size(), st);
     shutdown(cs, SD_SEND);

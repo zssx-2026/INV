@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.9.0 — 2026-12-25
+
+### cdn errors and wildcard adds
+- Failed requests are logged as `Error:[404 <path> not found]`, `Error:[401 <path>
+  needs the key]` and `Error:[416 bad range for <path>]` (Chinese equivalents in
+  the zh console), merged per second like the connection lines.
+- `add.path` accepts wildcards (`add.path D:\music\*.wav`), expanding over the
+  pattern's own folder, and still reports the counted result.
+- `tests/cdn.js` asserts the 404 error line and its merged `[2]` count, and the
+  wildcard add.
+
+### Toolchain note
+- `D:\tmp` was cleared on this machine, taking the GCC 9.3 toolchain with it;
+  the build was restored from a Gitee clone of `mingw64/winlibs` at
+  `D:\dev\.tc\wl\mingw64` (same WinLibs 9.3.0-7.0.0-r3 build).
+
 ## 2.8.0 — 2026-12-25
 
 ### A compact, column-stable cdn console
