@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 52
+- Commands: 53
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -24,6 +24,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`log`](#log) | `—` | List snapshots from newest to oldest |
 | [`merge`](#merge) | `<branch> [@seq]` | Three-way merge another branch into this one |
 | [`cherry-pick`](#cherry-pick) | `<@seq>` | Apply one snapshot’s change onto the current branch |
+| [`revert`](#revert) | `<@seq>` | Undo the change one snapshot introduced |
 | [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
 | [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
 | [`blame`](#blame) | `<path> [@seq]` | Show which snapshot last changed each line of a file |
@@ -431,6 +432,40 @@ usage: inv cherry-pick <@seq> [options]
   -branch <path>        Branch the snapshot belongs to
   -target <path>        Branch to apply it to
   -message <text>       Snapshot message for the commit
+  -dry-run              Report without writing
+  -json                 Print the result as JSON
+```
+
+---
+
+## revert
+
+```text
+inv revert <@seq>
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Undo the change one snapshot introduced |
+| 简体中文 | 撤销某个快照引入的改动 |
+| 繁體中文 | 撤銷某個快照引入的改動 |
+| English (US) | Undo the change one snapshot introduced |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-branch` | <path> | Branch the snapshot belongs to | 快照所在分支 |
+| `-message` | <text> | Snapshot message for the revert commit | 撤销快照的说明 |
+| `-dry-run` | — | Report without writing | 只报告不写盘 |
+| `-json` | — | Print the result as JSON | 以 JSON 输出结果 |
+
+```text
+$ inv revert -help
+revert - Undo the change one snapshot introduced
+usage: inv revert <@seq> [options]
+  -branch <path>        Branch the snapshot belongs to
+  -message <text>       Snapshot message for the revert commit
   -dry-run              Report without writing
   -json                 Print the result as JSON
 ```

@@ -108,6 +108,10 @@ const reg = async (extra) => {
   if (!/Merging \/branches\/feat/.test((await run(['status'])).out))
     return finish(1, 'FAIL: status text does not mention the merge');
 
+  const shortStatus = await run(['status', '-short']);
+  if (!/Merging .branches.feat into/.test(shortStatus.out))
+    return finish(1, 'FAIL: status -short does not mention the merge: ' + shortStatus.out);
+
   const stuck = await run(['merge', '-continue']);
   if (stuck.code === 0 || !/conflict markers/.test(stuck.out))
     return finish(1, 'FAIL: -continue with markers should refuse: ' + stuck.out);

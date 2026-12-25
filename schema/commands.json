@@ -501,6 +501,58 @@
    ]
   },
   {
+   "name": "revert",
+   "args": "<@seq>",
+   "summary": {
+    "en": "Undo the change one snapshot introduced",
+    "zh-cn": "撤销某个快照引入的改动",
+    "tr-cn": "撤銷某個快照引入的改動",
+    "am-en": "Undo the change one snapshot introduced"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Branch the snapshot belongs to",
+      "zh-cn": "快照所在分支",
+      "tr-cn": "快照所在分支",
+      "am-en": "Branch the snapshot belongs to"
+     }
+    },
+    {
+     "flag": "-message",
+     "arg": "<text>",
+     "summary": {
+      "en": "Snapshot message for the revert commit",
+      "zh-cn": "撤销快照的说明",
+      "tr-cn": "撤銷快照的說明",
+      "am-en": "Snapshot message for the revert commit"
+     }
+    },
+    {
+     "flag": "-dry-run",
+     "arg": "",
+     "summary": {
+      "en": "Report without writing",
+      "zh-cn": "只报告不写盘",
+      "tr-cn": "只報告不寫盤",
+      "am-en": "Report without writing"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the result as JSON",
+      "zh-cn": "以 JSON 输出结果",
+      "tr-cn": "以 JSON 輸出結果",
+      "am-en": "Print the result as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "diff",
    "args": "[@a] [@b]",
    "summary": {

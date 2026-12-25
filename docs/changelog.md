@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.5.0 — 2026-12-25
+
+### `inv revert <@seq>` and a merge line in `status -short`
+- `inv revert <@seq>` undoes exactly what that snapshot introduced: the same
+  three-way apply with the sides swapped (what `@seq` wrote is "ours", its
+  parent is what we want back), so a change that has since drifted still
+  reverts cleanly; overlapping edits become conflict markers and exit 1.
+  `-branch`, `-message`, `-dry-run` and `-json` behave like the merge flags, and
+  a clean revert commits as `revert <branch>@<seq> (<message>)`.
+- `inv status -short` now prints `Merging <source> into <target> (N conflicts)`
+  when a merge is open, so scripts see it without parsing the long output.
+- `tests/revert.js` covers the dry run, two chained reverts, the commit message
+  and both error paths; `tests/merge.js` checks the new status line.
+
 ## 2.4.0 — 2026-12-25
 
 ### `inv cdn` publishes folders and can require a key
