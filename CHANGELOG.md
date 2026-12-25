@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.0 — 2026-12-25
+
+### `inv stats -path <dir>`
+- Narrows the newest-tree file count, stored bytes and largest-file list to one
+  folder, so "how big is `src/`" is one command; `-json` gains a `path` field
+  and the largest list is scoped with it.
+- `tests/stats.js` adds the scoped text and JSON assertions.
+
 ## 2.6.0 — 2026-12-25
 
 ### `inv stats` — what the archive weighs

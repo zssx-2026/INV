@@ -58,6 +58,17 @@ const json = (text) => {
   if (!Array.isArray(doc.largest) || doc.largest.length !== 2 || doc.largest[0].path !== 'big.bin')
     return finish(1, 'FAIL: stats -json largest: ' + JSON.stringify(doc.largest));
 
+  // 2.7.0: -path narrows the newest-tree counts to one folder.
+  fs.mkdirSync(path.join(arch, 'docs'), { recursive: true });
+  fs.writeFileSync(path.join(arch, 'docs', 'note.md'), 'note\n');
+  if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: reg for -path');
+  const scopedDoc = json((await run(['stats', '-path', 'docs/', '-json'])).out);
+  if (!scopedDoc || scopedDoc.newest_files !== 1 || scopedDoc.path !== 'docs/')
+    return finish(1, 'FAIL: stats -path: ' + JSON.stringify(scopedDoc));
+  const scopedText = await run(['stats', '-path', 'docs/']);
+  if (!scopedText.out.includes('Newest tree (docs/): 1 files'))
+    return finish(1, 'FAIL: stats -path text: ' + scopedText.out);
+
   const outside = await run(['stats', '-json']);
   if (outside.code !== 0) return finish(1, 'FAIL: stats -json exit code');
 

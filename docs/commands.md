@@ -1346,12 +1346,14 @@ inv stats
 
 | Flag | Argument | English | 简体中文 |
 | --- | --- | --- | --- |
+| `-path` | <dir> | Only count files under this folder | 只统计这个目录下的文件 |
 | `-json` | — | Print the statistics as JSON | 以 JSON 输出统计 |
 
 ```text
 $ inv stats -help
 stats - Archive statistics: snapshots, objects, stored bytes, largest files
 usage: inv stats [options]
+  -path <dir>           Only count files under this folder
   -json                 Print the statistics as JSON
 ```
 

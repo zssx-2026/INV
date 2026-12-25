@@ -1685,6 +1685,16 @@
    },
    "options": [
     {
+     "flag": "-path",
+     "arg": "<dir>",
+     "summary": {
+      "en": "Only count files under this folder",
+      "zh-cn": "只统计这个目录下的文件",
+      "tr-cn": "只統計這個目錄下的檔案",
+      "am-en": "Only count files under this folder"
+     }
+    },
+    {
      "flag": "-json",
      "arg": "",
      "summary": {
