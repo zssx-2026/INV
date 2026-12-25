@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.8.0 — 2026-12-25
+
+### A compact, column-stable cdn console
+- Identical events raised inside the same second are merged into one line that
+  carries the repeat count (`… has connected … [3]`), so a burst of devices no
+  longer floods the terminal; the bucket is flushed with the one-second status
+  line and once at shutdown.
+- Every text component keeps its screen position: the File URLs table uses fixed
+  cells (name 32, id right-aligned in 21) and the header is padded to the same
+  widths, and the status line pads its fields (`File status:[normal]`…
+  `Connection:[  1]`). Long values are clipped with `...` instead of shifting
+  the columns.
+- `tests/cdn.js` matches the aligned table, the padded status fields and the
+  merged connection lines.
+
 ## 2.7.0 — 2026-12-25
 
 ### `inv cdn`: a live console, bilingual output, timestamped log

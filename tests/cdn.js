@@ -89,9 +89,11 @@ async function startCdn(args, commands, waitFor) {
   const boot = srv.log();
   if (!/\[\d\d:\d\d:\d\d\] Server starting\.\.\./.test(boot)) return finish(1, 'FAIL: no start line: ' + boot);
   if (!/\[\d\d:\d\d:\d\d\] Server is started on \d+\./.test(boot)) return finish(1, 'FAIL: no started line: ' + boot);
-  if (!/File URLs:/.test(boot) || !/Filename\(Click to copy\)\tFileID\(Click to copy\)\tURL\(Click to copy\)/.test(boot))
+  if (!/File URLs:/.test(boot) ||
+      !/Filename\(Click to copy\)\s+FileID\(Click to copy\)\s+URL\(Click to copy\)/.test(boot))
     return finish(1, 'FAIL: no file table header: ' + boot);
-  if (!/\t1\thttp:\/\/[^\s]+\/blob\.bin/.test(boot)) return finish(1, 'FAIL: no file row with id 1: ' + boot);
+  if (!/blob\.bin\s+1\s+http:\/\/[^\s]+\/blob\.bin/.test(boot))
+    return finish(1, 'FAIL: no file row with id 1: ' + boot);
   if (!/Page URL\(Click to copy\):/.test(boot) || !/Local URL:/.test(boot))
     return finish(1, 'FAIL: no page/local url lines: ' + boot);
   if (!/Listening on 0\.0\.0\.0:\d+/.test(boot) || !/LAN URL: http:\/\//.test(boot) ||
@@ -108,7 +110,7 @@ async function startCdn(args, commands, waitFor) {
   const mid = srv.log();
   if (!/An device from 127\.0\.0\.1 has connected to http:\/\/[^\s]+/.test(mid))
     return finish(1, 'FAIL: no connection line: ' + mid);
-  if (!/File status:\[normal\] Download speed:\[[^\]]+\] Upload speed:\[[^\]]+\] Connection:\[\d\]/.test(mid))
+  if (!/File status:\[normal\] Download speed:\[[^\]]+\] Upload speed:\[[^\]]+\] Connection:\[\s*\d+\]/.test(mid))
     return finish(1, 'FAIL: no status line: ' + mid);
 
   // ---- 2) console commands on the running server ------------------------

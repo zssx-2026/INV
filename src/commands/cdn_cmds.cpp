@@ -51,6 +51,8 @@ struct CdnState {
   std::atomic<int> active{0};
   std::atomic<bool> stop{false};
   std::atomic<bool> any_done{false};
+  std::mutex log_mu;
+  std::vector<std::pair<std::string, int>> pending; /* same line, one-second bucket */
 };
 
 std::mutex g_print;
@@ -72,6 +74,32 @@ void cdn_line(const std::string& text) {
   std::lock_guard<std::mutex> lock(g_print);
   printf("[%s] %s\n", stamp().c_str(), text.c_str());
   fflush(stdout);
+}
+
+/* Events raised within the same second are merged: one line, "[N]" when the
+   same text was raised N times, which keeps a burst of devices readable. */
+void cdn_event(CdnState& st, const std::string& text) {
+  std::lock_guard<std::mutex> lock(st.log_mu);
+  for (auto& item : st.pending) {
+    if (item.first == text) {
+      ++item.second;
+      return;
+    }
+  }
+  st.pending.emplace_back(text, 1);
+}
+
+void cdn_flush(CdnState& st) {
+  std::vector<std::pair<std::string, int>> batch;
+  {
+    std::lock_guard<std::mutex> lock(st.log_mu);
+    batch.swap(st.pending);
+  }
+  for (const auto& item : batch) {
+    std::string line = item.first;
+    if (item.second > 1) line += " [" + std::to_string(item.second) + "]";
+    cdn_line(line);
+  }
 }
 
 void cdn_raw(const std::string& text) {
@@ -165,6 +193,19 @@ std::wstring widen(const std::string& s) {
   MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &out[0], n);
   return out;
 }
+/* Fixed-width cells: clip with "..." when too long, pad with spaces when short,
+   so every column starts at the same screen position on every line. */
+std::string pad_right(std::string s, std::size_t width) {
+  if (s.size() > width) s = s.substr(0, width - 3) + "...";
+  if (s.size() < width) s.append(width - s.size(), ' ');
+  return s;
+}
+
+std::string pad_left(const std::string& s, std::size_t width) {
+  if (s.size() >= width) return s;
+  return std::string(width - s.size(), ' ') + s;
+}
+
 std::string url_of(const CdnState& st, const CdnFile& f) {
   return "http://" + local_ip() + ":" + std::to_string(st.port) + "/" + f.name;
 }
@@ -404,10 +445,10 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     return url_decode_light(raw);
   };
   const std::string key = query_val("k");
-  cdn_line(fill(tr("An device from %1 has connected to %2, click [here] to stop.",
-                   "来自 %1 的设备已连接到 %2，点击[这里]停止。"),
-                {std::string(peer_text),
-                 "http://" + local_ip() + ":" + std::to_string(st.port) + target}));
+  cdn_event(st, fill(tr("An device from %1 has connected to %2, click [here] to stop.",
+                        "来自 %1 的设备已连接到 %2，点击[这里]停止。"),
+                     {std::string(peer_text),
+                      "http://" + local_ip() + ":" + std::to_string(st.port) + target}));
 
   if (!st.password.empty() && key != st.password) {
     const std::string head = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n"
@@ -630,14 +671,13 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
                    "监听 %1:%2（localhost、内网与 0.0.0.0 都可以访问）。"),
                 {bind_addr, std::to_string(port)}));
   cdn_raw(tr("File URLs:", "文件链接："));
-  cdn_raw(tr("Filename(Click to copy)\tFileID(Click to copy)\tURL(Click to copy)",
-             "文件名（点击复制）\t文件ID（点击复制）\tURL（点击复制）"));
+  cdn_raw(pad_right(tr("Filename(Click to copy)", "文件名（点击复制）"), 32) + "  " +
+           pad_left(tr("FileID(Click to copy)", "文件ID（点击复制）"), 21) + "  " +
+           tr("URL(Click to copy)", "URL（点击复制）"));
   for (const auto& f : st.files) {
     std::string url = "http://" + public_host + ":" + std::to_string(port) + "/" + f.name + key_suffix;
     if (url.size() > 60) url = url.substr(0, 57) + "...";
-    std::string name = f.name;
-    if (name.size() > 32) name = name.substr(0, 29) + "...";
-    cdn_raw(name + "\t" + std::to_string(f.id) + "\t" + url);
+    cdn_raw(pad_right(f.name, 32) + "  " + pad_left(std::to_string(f.id), 21) + "  " + url);
   }
   cdn_raw(fill(tr("Page URL(Click to copy): %1", "页面链接（点击复制）：%1"),
                {"http://" + public_host + ":" + std::to_string(port) + "/" + key_suffix}));
@@ -690,12 +730,14 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
         }
       }
       const std::string status = all_ok ? std::string("normal") : std::string("error");
+      cdn_flush(st);
       cdn_line(fill(tr("File status:[%1] Download speed:[%2] Upload speed:[%3] Connection:[%4] "
                        "Totaldown:[%5] Totalup:[%6]",
                        "文件状态：[%1] 下载速度：[%2] 上传速度：[%3] 连接数：[%4] 总下载：[%5] 总上传：[%6]"),
-                    {status, human_size(static_cast<i64>(rate)) + "/s", "0 B/s",
-                     std::to_string(st.active.load()), human_size(static_cast<i64>(sent)),
-                     std::string("0 B")}));
+                    {pad_right(status, 6),
+                     pad_right(human_size(static_cast<i64>(rate)) + "/s", 10), "0 B/s      ",
+                     pad_left(std::to_string(st.active.load()), 3),
+                     pad_right(human_size(static_cast<i64>(sent)), 10), "0 B"}));
       last_sent = sent;
       last_tick = now;
     }
@@ -709,6 +751,7 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   }
   if (console.joinable()) console.detach();
   WSACleanup();
+  cdn_flush(st);
   cdn_line(fill(tr("Stopped. %1 sent in total, %2 request(s).", "已停止。共发送 %1，%2 个请求。"),
                {human_size(static_cast<i64>(st.total_sent.load())),
                 std::to_string(st.requests.load())}));
