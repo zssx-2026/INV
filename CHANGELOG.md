@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.6.0 — 2026-12-25
+
+### `inv stats` — what the archive weighs
+- Branch, snapshot and file-entry counts, the object count with what it costs on
+  disk, the newest tree's file count and stored bytes, and the five largest
+  files. `-json` returns the same as
+  `{archive, root, type, branches, snapshots, entries, objects, stored_bytes,
+  newest_files, newest_bytes, newest_branch, largest[]}` for dashboards.
+- `tests/stats.js` checks both outputs, including that the newest tree counts
+  every file of it (the first cut recorded only the snapshot's first entry).
+- `tools/push-all.ps1` pushes to INV, Vanadium and Gitee with the tokens that
+  already live in `%gittoken_zssx-2026_1%` / `%gitee_zssx-1%`, retrying network
+  errors and never opening a login prompt.
+
 ## 2.5.0 — 2026-12-25
 
 ### `inv revert <@seq>` and a merge line in `status -short`

@@ -99,6 +99,7 @@ int cmd_download(App&, const std::vector<std::string>&);
 int cmd_verify(App&, const std::vector<std::string>&);
 int cmd_gc(App&, const std::vector<std::string>&);
 int cmd_doctor(App&, const std::vector<std::string>&);
+int cmd_stats(App&, const std::vector<std::string>&);
 int cmd_report(App&, const std::vector<std::string>&);
 int cmd_remote(App&, const std::vector<std::string>&);
 int cmd_self_test(App&, const std::vector<std::string>&);

@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 53
+- Commands: 54
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -52,6 +52,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`verify`](#verify) | `—` | Verify every object hash in the archive |
 | [`gc`](#gc) | `—` | Delete objects that no snapshot references |
 | [`doctor`](#doctor) | `—` | Diagnose environment, settings and archive health |
+| [`stats`](#stats) | `—` | Archive statistics: snapshots, objects, stored bytes, largest files |
 | [`report`](#report) | `—` | Write an archive report as JSON |
 | [`remote`](#remote) | `—` | List the url_* remote bindings in settings |
 | [`self-test`](#self-test) | `[filter]` | Run the generated kernel self-test vectors |
@@ -1324,6 +1325,34 @@ $ inv doctor -help
 doctor - Diagnose environment, settings and archive health
 usage: inv doctor [options]
   -json                 Print the diagnosis as JSON
+```
+
+---
+
+## stats
+
+```text
+inv stats
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Archive statistics: snapshots, objects, stored bytes, largest files |
+| 简体中文 | 存档统计：快照、对象、占用字节、最大文件 |
+| 繁體中文 | 存檔統計：快照、物件、佔用位元組、最大檔案 |
+| English (US) | Archive statistics: snapshots, objects, stored bytes, largest files |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-json` | — | Print the statistics as JSON | 以 JSON 输出统计 |
+
+```text
+$ inv stats -help
+stats - Archive statistics: snapshots, objects, stored bytes, largest files
+usage: inv stats [options]
+  -json                 Print the statistics as JSON
 ```
 
 ---

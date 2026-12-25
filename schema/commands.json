@@ -1675,6 +1675,28 @@
    ]
   },
   {
+   "name": "stats",
+   "args": "",
+   "summary": {
+    "en": "Archive statistics: snapshots, objects, stored bytes, largest files",
+    "zh-cn": "存档统计：快照、对象、占用字节、最大文件",
+    "tr-cn": "存檔統計：快照、物件、佔用位元組、最大檔案",
+    "am-en": "Archive statistics: snapshots, objects, stored bytes, largest files"
+   },
+   "options": [
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the statistics as JSON",
+      "zh-cn": "以 JSON 输出统计",
+      "tr-cn": "以 JSON 輸出統計",
+      "am-en": "Print the statistics as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "report",
    "args": "",
    "summary": {
