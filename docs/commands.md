@@ -4,7 +4,7 @@
 
 Every command `inv` accepts, with its usage line, its own options and the global options. The text is identical to what `inv help <command>` prints, taken from the same schema the binary is generated from.
 
-- Commands: 50
+- Commands: 52
 - Global options: 6
 - Languages: English, 简体中文, 繁體中文, English (US)
 
@@ -23,6 +23,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`pull`](#pull) | `<url>` | Download the archive pack from a GitHub release |
 | [`log`](#log) | `—` | List snapshots from newest to oldest |
 | [`merge`](#merge) | `<branch> [@seq]` | Three-way merge another branch into this one |
+| [`cherry-pick`](#cherry-pick) | `<@seq>` | Apply one snapshot’s change onto the current branch |
 | [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
 | [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
 | [`blame`](#blame) | `<path> [@seq]` | Show which snapshot last changed each line of a file |
@@ -56,6 +57,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`bench`](#bench) | `—` | Measure hashing, compression and IO throughput |
 | [`completion`](#completion) | `—` | Print a shell completion script |
 | [`serve`](#serve) | `[path]` | Start an INV web server for the archive |
+| [`cdn`](#cdn) | `<path> [port]` | Publish one file over HTTP for other devices |
 | [`update`](#update) | `—` | Check for and install new versions from the release channel |
 | [`compact`](#compact) | `<path>` | Rewrite archive objects at a chosen compression level |
 | [`info`](#info) | `—` | Show current version information |
@@ -395,6 +397,42 @@ usage: inv merge <branch> [@seq] [options]
   -json                 Print the merge result as JSON
   -continue             Commit a resolved merge
   -abort                Undo an in-progress merge
+```
+
+---
+
+## cherry-pick
+
+```text
+inv cherry-pick <@seq>
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Apply one snapshot’s change onto the current branch |
+| 简体中文 | 把某个快照的改动摘到当前分支 |
+| 繁體中文 | 把某個快照的改動摘到當前分支 |
+| English (US) | Apply one snapshot’s change onto the current branch |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-branch` | <path> | Branch the snapshot belongs to | 快照所在分支 |
+| `-target` | <path> | Branch to apply it to | 摘到哪个分支 |
+| `-message` | <text> | Snapshot message for the commit | 提交说明 |
+| `-dry-run` | — | Report without writing | 只报告不写盘 |
+| `-json` | — | Print the result as JSON | 以 JSON 输出结果 |
+
+```text
+$ inv cherry-pick -help
+cherry-pick - Apply one snapshot’s change onto the current branch
+usage: inv cherry-pick <@seq> [options]
+  -branch <path>        Branch the snapshot belongs to
+  -target <path>        Branch to apply it to
+  -message <text>       Snapshot message for the commit
+  -dry-run              Report without writing
+  -json                 Print the result as JSON
 ```
 
 ---
@@ -1419,6 +1457,40 @@ usage: inv serve [path] [options]
   -whiteip{...}         IP whitelist: comma list or .json file; other IPs get 403
   -whitelist{...}       Username whitelist: comma list or .json file; others are banned at login
   -detlog               Detailed access and security log
+```
+
+---
+
+## cdn
+
+```text
+inv cdn <path> [port]
+```
+
+| Language | Summary |
+| --- | --- |
+| English | Publish one file over HTTP for other devices |
+| 简体中文 | 把一个文件发布成 HTTP 直链供其他设备下载 |
+| 繁體中文 | 把一個檔案發布成 HTTP 直鏈供其他裝置下載 |
+| English (US) | Publish one file over HTTP for other devices |
+
+### Options
+
+| Flag | Argument | English | 简体中文 |
+| --- | --- | --- | --- |
+| `-bind` | <addr> | Interface to listen on (default 0.0.0.0) | 监听地址（默认 0.0.0.0） |
+| `-duration` | <sec> | Stop after this many seconds | 运行多少秒后停止 |
+| `-once` | — | Stop after the attached devices finish | 所有连接传完后停止 |
+| `-json` | — | Print the transfer totals as JSON | 以 JSON 输出传输统计 |
+
+```text
+$ inv cdn -help
+cdn - Publish one file over HTTP for other devices
+usage: inv cdn <path> [port] [options]
+  -bind <addr>          Interface to listen on (default 0.0.0.0)
+  -duration <sec>       Stop after this many seconds
+  -once                 Stop after the attached devices finish
+  -json                 Print the transfer totals as JSON
 ```
 
 ---

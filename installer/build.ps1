@@ -61,6 +61,13 @@ if ($Version -notmatch '^\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?$') {
 }
 Write-Log INFO ('version   : ' + $Version)
 
+# The payload carries its own VERSION file; keep it in step with this build so an
+# installed copy reports the release it came from, not the template default.
+$distVersion = Join-Path $SrcDir 'VERSION'
+if (Test-Path -LiteralPath $distVersion) {
+  Set-Content -LiteralPath $distVersion -Value $Version -NoNewline
+}
+
 if (-not $Makensis) {
   $candidates = @(
     'C:\Program Files (x86)\NSIS\makensis.exe',

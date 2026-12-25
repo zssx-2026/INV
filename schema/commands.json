@@ -439,6 +439,68 @@
    ]
   },
   {
+   "name": "cherry-pick",
+   "args": "<@seq>",
+   "summary": {
+    "en": "Apply one snapshot’s change onto the current branch",
+    "zh-cn": "把某个快照的改动摘到当前分支",
+    "tr-cn": "把某個快照的改動摘到當前分支",
+    "am-en": "Apply one snapshot’s change onto the current branch"
+   },
+   "options": [
+    {
+     "flag": "-branch",
+     "arg": "<path>",
+     "summary": {
+      "en": "Branch the snapshot belongs to",
+      "zh-cn": "快照所在分支",
+      "tr-cn": "快照所在分支",
+      "am-en": "Branch the snapshot belongs to"
+     }
+    },
+    {
+     "flag": "-target",
+     "arg": "<path>",
+     "summary": {
+      "en": "Branch to apply it to",
+      "zh-cn": "摘到哪个分支",
+      "tr-cn": "摘到哪個分支",
+      "am-en": "Branch to apply it to"
+     }
+    },
+    {
+     "flag": "-message",
+     "arg": "<text>",
+     "summary": {
+      "en": "Snapshot message for the commit",
+      "zh-cn": "提交说明",
+      "tr-cn": "提交說明",
+      "am-en": "Snapshot message for the commit"
+     }
+    },
+    {
+     "flag": "-dry-run",
+     "arg": "",
+     "summary": {
+      "en": "Report without writing",
+      "zh-cn": "只报告不写盘",
+      "tr-cn": "只報告不寫盤",
+      "am-en": "Report without writing"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the result as JSON",
+      "zh-cn": "以 JSON 输出结果",
+      "tr-cn": "以 JSON 輸出結果",
+      "am-en": "Print the result as JSON"
+     }
+    }
+   ]
+  },
+  {
    "name": "diff",
    "args": "[@a] [@b]",
    "summary": {
@@ -1716,6 +1778,58 @@
       "zh-cn": "详细访问与安全日志",
       "tr-cn": "詳細訪問與安全日誌",
       "am-en": "Detailed access and security log"
+     }
+    }
+   ]
+  },
+  {
+   "name": "cdn",
+   "args": "<path> [port]",
+   "summary": {
+    "en": "Publish one file over HTTP for other devices",
+    "zh-cn": "把一个文件发布成 HTTP 直链供其他设备下载",
+    "tr-cn": "把一個檔案發布成 HTTP 直鏈供其他裝置下載",
+    "am-en": "Publish one file over HTTP for other devices"
+   },
+   "options": [
+    {
+     "flag": "-bind",
+     "arg": "<addr>",
+     "summary": {
+      "en": "Interface to listen on (default 0.0.0.0)",
+      "zh-cn": "监听地址（默认 0.0.0.0）",
+      "tr-cn": "監聽位址（預設 0.0.0.0）",
+      "am-en": "Interface to listen on (default 0.0.0.0)"
+     }
+    },
+    {
+     "flag": "-duration",
+     "arg": "<sec>",
+     "summary": {
+      "en": "Stop after this many seconds",
+      "zh-cn": "运行多少秒后停止",
+      "tr-cn": "執行多少秒後停止",
+      "am-en": "Stop after this many seconds"
+     }
+    },
+    {
+     "flag": "-once",
+     "arg": "",
+     "summary": {
+      "en": "Stop after the attached devices finish",
+      "zh-cn": "所有连接传完后停止",
+      "tr-cn": "所有連線傳完後停止",
+      "am-en": "Stop after the attached devices finish"
+     }
+    },
+    {
+     "flag": "-json",
+     "arg": "",
+     "summary": {
+      "en": "Print the transfer totals as JSON",
+      "zh-cn": "以 JSON 输出传输统计",
+      "tr-cn": "以 JSON 輸出傳輸統計",
+      "am-en": "Print the transfer totals as JSON"
      }
     }
    ]
