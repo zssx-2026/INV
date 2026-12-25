@@ -1549,6 +1549,7 @@ inv cdn <path> [port]
 | `-duration` | <sec> | Stop after this many seconds | 运行多少秒后停止 |
 | `-once` | — | Stop after the attached devices finish | 所有连接传完后停止 |
 | `-json` | — | Print the transfer totals as JSON | 以 JSON 输出传输统计 |
+| `-logfile` | <file> | Append every console line to a file | 把控制台每一行追加写入文件 |
 
 ```text
 $ inv cdn -help
@@ -1559,6 +1560,7 @@ usage: inv cdn <path> [port] [options]
   -duration <sec>       Stop after this many seconds
   -once                 Stop after the attached devices finish
   -json                 Print the transfer totals as JSON
+  -logfile <file>       Append every console line to a file
 ```
 
 ---

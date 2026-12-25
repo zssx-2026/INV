@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.10.0 — 2026-12-25
+
+### cdn at full speed, with a log file and transfer summaries
+- Transfers now run at line speed: `TCP_NODELAY` on every accepted socket, a
+  1 MB kernel send buffer, and 1 MB read slabs — a 500 MB file comes off
+  loopback in about two seconds (~230 MB/s), so a browser download is limited
+  by the link, not by the server.
+- `-logfile <file>` mirrors every console line (timestamped, bilingual) into a
+  file, opened through the wide API so non-ASCII paths work.
+- Each finished transfer logs its own summary: `Transfer finished: <name>
+  (<bytes> in <sec>s, average <rate>/s)` (Chinese: `传输完成：…`), merged with
+  other same-second events.
+- The `/blob` page links to `/blame` for the shown snapshot.
+- The build toolchain moved to `D:\dev\.tc\wl\mingw64` after `D:\tmp` was
+  cleared on this machine.
+
 ## 2.9.0 — 2026-12-25
 
 ### cdn errors and wildcard adds

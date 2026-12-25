@@ -1925,6 +1925,16 @@
       "tr-cn": "以 JSON 輸出傳輸統計",
       "am-en": "Print the transfer totals as JSON"
      }
+    },
+    {
+     "flag": "-logfile",
+     "arg": "<file>",
+     "summary": {
+      "en": "Append every console line to a file",
+      "zh-cn": "把控制台每一行追加写入文件",
+      "tr-cn": "把控制台每一行追加寫入檔案",
+      "am-en": "Append every console line to a file"
+     }
     }
    ]
   },

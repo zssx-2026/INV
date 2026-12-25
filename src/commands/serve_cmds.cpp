@@ -450,6 +450,8 @@ std::string page_blob(Archive& a, const std::string& branch_path, i64 seq,
       inner += "<p class=\"muted\">" + human_size((u64)data.size()) +
                " &middot; <a href=\"/assets/" + html_escape(hit->sha) + "\">raw</a>";
       inner += " &middot; <a href=\"/files/" + html_escape(hit->path) + "\">current version</a>";
+      inner += " &middot; <a href=\"/blame?branch=" + html_escape(branch) + "&seq=" +
+               std::to_string(seq) + "&path=" + html_escape(hit->path) + "\">blame</a>";
       /* 1.12.0: put this version back into the working tree without a shell. */
       inner += " &middot; <button class=\"btn\" onclick=\"invRestore(" + std::to_string(seq) +
                ")\">Restore this version</button>";

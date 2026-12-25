@@ -56,6 +56,7 @@ struct CdnState {
 };
 
 std::mutex g_print;
+FILE* g_log_file = nullptr; /* -logfile: every console line is mirrored here */
 
 std::string tr(const char* en, const char* zh) {
   return language() == LANG_ZH_CN ? std::string(zh) : std::string(en);
@@ -73,6 +74,10 @@ std::string stamp() {
 void cdn_line(const std::string& text) {
   std::lock_guard<std::mutex> lock(g_print);
   printf("[%s] %s\n", stamp().c_str(), text.c_str());
+  if (g_log_file != nullptr) {
+    fprintf(g_log_file, "[%s] %s\n", stamp().c_str(), text.c_str());
+    fflush(g_log_file);
+  }
   fflush(stdout);
 }
 
@@ -105,6 +110,10 @@ void cdn_flush(CdnState& st) {
 void cdn_raw(const std::string& text) {
   std::lock_guard<std::mutex> lock(g_print);
   printf("%s\n", text.c_str());
+  if (g_log_file != nullptr) {
+    fprintf(g_log_file, "%s\n", text.c_str());
+    fflush(g_log_file);
+  }
   fflush(stdout);
 }
 
@@ -410,6 +419,8 @@ std::string folder_page(const CdnState& st, const std::vector<CdnFile>& files,
 }
 
 void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
+  const auto transfer_start = std::chrono::steady_clock::now();
+  const u64 sent_before = st.total_sent.load();
   char peer_text[INET_ADDRSTRLEN] = "unknown";
   if (peer.ss_family == AF_INET) {
     inet_ntop(AF_INET, &reinterpret_cast<sockaddr_in*>(&peer)->sin_addr, peer_text,
@@ -582,7 +593,7 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     std::ifstream in(widen(disk).c_str(), std::ios::binary);
     if (in) {
       in.seekg(static_cast<std::streamoff>(start), std::ios::beg);
-      std::vector<char> chunk(256 * 1024);
+      std::vector<char> chunk(1024 * 1024);
       u64 left = length;
       while (left > 0 && !st.stop.load()) {
         const std::size_t want = static_cast<std::size_t>(std::min<u64>(left, chunk.size()));
@@ -598,6 +609,17 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
   closesocket(cs);
   st.active.fetch_sub(1);
   st.any_done = true;
+  {
+    const double seconds =
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - transfer_start).count();
+    const u64 bytes = st.total_sent.load() - sent_before;
+    const u64 rate = seconds > 0.001 ? static_cast<u64>(static_cast<double>(bytes) / seconds) : 0;
+    cdn_event(st, fill(tr("Transfer finished: %1 (%2 in %3s, average %4/s)",
+                          "传输完成：%1（%2，用时 %3s，平均 %4/s）"),
+                       {picked->name, human_size(static_cast<i64>(bytes)),
+                        std::to_string(static_cast<int>(seconds * 10) / 10.0).substr(0, 4),
+                        human_size(static_cast<i64>(rate))}));
+  }
 }
 
 }  // namespace
@@ -639,6 +661,11 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
     return text.empty() ? 0.0 : std::atof(text.c_str());
   }();
   const bool once = has_flag(args, "-once");
+  const std::string logfile = opt_value(args, "-logfile", std::string());
+  if (!logfile.empty()) {
+    g_log_file = _wfopen(widen(logfile).c_str(), L"ab");
+    if (g_log_file == nullptr) fail(1002, "cannot open the log file", logfile);
+  }
   std::string bind_addr = opt_value(args, "-bind", std::string());
   if (bind_addr.empty() || bind_addr == "all" || bind_addr == "*") bind_addr = "0.0.0.0";
   if (bind_addr == "localhost" || bind_addr == "local") bind_addr = "127.0.0.1";
@@ -726,6 +753,14 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       int peer_len = sizeof(peer);
       SOCKET cs = accept(listener, reinterpret_cast<sockaddr*>(&peer), &peer_len);
       if (cs != INVALID_SOCKET) {
+        /* Full-speed sends: no Nagle delay, a wide kernel buffer, and the
+           handler reads in 1 MB slabs. */
+        BOOL nodelay = TRUE;
+        setsockopt(cs, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&nodelay),
+                   sizeof(nodelay));
+        int sndbuf = 1024 * 1024;
+        setsockopt(cs, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&sndbuf),
+                   sizeof(sndbuf));
         workers.emplace_back(handle_client, cs, peer, std::ref(st));
       }
     }
@@ -765,6 +800,10 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   if (console.joinable()) console.detach();
   WSACleanup();
   cdn_flush(st);
+  if (g_log_file != nullptr) {
+    fclose(g_log_file);
+    g_log_file = nullptr;
+  }
   cdn_line(fill(tr("Stopped. %1 sent in total, %2 request(s).", "已停止。共发送 %1，%2 个请求。"),
                {human_size(static_cast<i64>(st.total_sent.load())),
                 std::to_string(st.requests.load())}));
