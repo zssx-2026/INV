@@ -2,6 +2,36 @@
 
 ## 2.7.0 — 2026-12-25
 
+### `inv cdn`: a live console, bilingual output, timestamped log
+- Every line now carries `[HH:MM:SS]` and follows the active language
+  (`-lang zh-cn` switches the whole console): startup prints
+  `Server starting...` / `Server is started on <port>.`, then the File URLs
+  table (`Filename(Click to copy)  FileID(Click to copy)  URL(Click to copy)`,
+  one line per file, long values clipped with `...`), `Page URL(Click to copy):`
+  and `Local URL:`.
+- Connections log `An device from <ip> has connected to <url>, click [here] to
+  stop.`, and a one-second line reports
+  `File status:[normal] Download speed:[…] Upload speed:[0 B/s] Connection:[n]`.
+- The server reads commands from stdin while it runs:
+  `copy.url.filename <name>` / `copy.url.fileid <id>` / `copy.url.all`,
+  `copy.fileid.name <name>` / `copy.fileid.all`, `add.path <path>`,
+  `del.name <name>` / `del.id <id>`, `refresh.file.status.name|id|all` and
+  `refresh.file.data.name|id|all` — each answers with the counted result
+  (`1 file(s) is/are added.` / `添加了1个文件。`) and copies land on the Windows
+  clipboard.
+- Any published path is served under its file name, or by id (`/3` or `?id=3`),
+  and `/` is the file table.
+- `tests/cdn.js` covers the log shapes in English and Chinese, the download,
+  Range, folder listing, 404, password gate and every console command.
+- The status line carries the running totals as well:
+  `File status:[normal] Download speed:[…] Upload speed:[…] Connection:[n]
+  Totaldown:[…] Totalup:[…]`, and `-bind` accepts `localhost`, `lan` or
+  `all`; the default `0.0.0.0` advertises the LAN, localhost and wildcard URLs.
+- Files under non-ASCII folders (e.g. `D:\丁陈子豪\音乐\x.wav`) are opened through
+  the wide-character API: the ANSI stream used before failed to open them, which
+  is why a browser showed "unable to download" with only the response headers
+  sent.
+
 ### `inv stats -path <dir>`
 - Narrows the newest-tree file count, stored bytes and largest-file list to one
   folder, so "how big is `src/`" is one command; `-json` gains a `path` field

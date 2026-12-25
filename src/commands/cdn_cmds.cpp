@@ -1,12 +1,7 @@
-/* 2.4.0: "inv cdn <path> [port]" — publish a file or a folder over HTTP for
- * other devices, with the live line the caller asked for: who connected, how
- * fast the bytes move, how much has been sent and how many devices are
- * attached. A folder serves a listing page plus every file under it; -password
- * gates the whole thing behind a shared key.
- *
- * The server is deliberately small: one thread per device, Range support so a
- * downloader can resume, and a one-second stats tick on the console. It stops
- * on Ctrl+C, after -duration <sec>, or with -once when every device is done. */
+/* 2.7.0: "inv cdn <path> [port]" — publish files over HTTP for other devices,
+ * with a live console: every line is timestamped and follows the active
+ * language, each client gets its own thread, and the operator can type commands
+ * while the server runs (copy / add / del / refresh). */
 
 #include "vanadium/commands.h"
 
@@ -20,8 +15,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
+#include <iostream>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -33,19 +31,63 @@
 namespace vd {
 namespace {
 
+struct CdnFile {
+  int id = 0;
+  std::string path;    /* absolute path on disk */
+  std::string name;    /* what the URL shows */
+  std::string status;  /* "normal" or "error" */
+  u64 size = 0;
+  u64 sent = 0;
+};
+
 struct CdnState {
-  std::string root;        /* absolute file, or the folder being published */
-  std::string name;        /* file name, or the folder's name */
-  bool is_dir = false;
-  std::string password;    /* empty = open */
-  u64 size = 0;            /* file size (a file publish only) */
-  std::atomic<int> active{0};
+  std::mutex mu;
+  std::vector<CdnFile> files;
+  int next_id = 1;
+  std::string password;
+  int port = 0;
   std::atomic<u64> total_sent{0};
   std::atomic<u64> requests{0};
-  std::mutex log;
+  std::atomic<int> active{0};
   std::atomic<bool> stop{false};
   std::atomic<bool> any_done{false};
 };
+
+std::mutex g_print;
+
+std::string tr(const char* en, const char* zh) {
+  return language() == LANG_ZH_CN ? std::string(zh) : std::string(en);
+}
+
+std::string stamp() {
+  const std::time_t now = std::time(nullptr);
+  std::tm tm{};
+  localtime_s(&tm, &now);
+  char buf[16];
+  std::snprintf(buf, sizeof(buf), "%02d:%02d:%02d", tm.tm_hour, tm.tm_min, tm.tm_sec);
+  return buf;
+}
+
+void cdn_line(const std::string& text) {
+  std::lock_guard<std::mutex> lock(g_print);
+  printf("[%s] %s\n", stamp().c_str(), text.c_str());
+  fflush(stdout);
+}
+
+void cdn_raw(const std::string& text) {
+  std::lock_guard<std::mutex> lock(g_print);
+  printf("%s\n", text.c_str());
+  fflush(stdout);
+}
+
+std::string fill(std::string tmpl, const std::vector<std::string>& args) {
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const std::string needle = "%" + std::to_string(i + 1);
+    const std::size_t at = tmpl.find(needle);
+    if (at != std::string::npos) tmpl.replace(at, needle.size(), args[i]);
+  }
+  return tmpl;
+}
 
 std::string local_ip() {
   char host[256] = {};
@@ -117,36 +159,202 @@ std::string html_safe(const std::string& s) {
   return out;
 }
 
-/* One directory level of the published folder as a small HTML page. */
-std::string folder_page(const CdnState& st, const std::string& rel, const std::string& key) {
-  const std::string dir = rel.empty() ? st.root : fs::join(st.root, rel);
-  std::string page =
-      "<!doctype html><html><head><meta charset=\"utf-8\"><title>" + html_safe(st.name) +
-      "</title><style>body{font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#e6edf3;"
-      "margin:24px} a{color:#7ee787;text-decoration:none} a:hover{text-decoration:underline}"
-      " li{margin:6px 0} .muted{color:#8b949e}</style></head><body>";
-  page += "<h1>" + html_safe(st.name) + (rel.empty() ? "" : "/" + html_safe(rel)) + "</h1><ul>";
-  if (!rel.empty()) page += "<li><a href=\"/\">..</a></li>";
-  std::string q = key.empty() ? std::string() : ("?k=" + key);
-  try {
-    std::vector<std::string> names;
-    for (const auto& p : fs::list_dir(dir)) names.push_back(p);
-    std::sort(names.begin(), names.end());
-    for (const auto& entry : names) {
-      const std::string child = rel.empty() ? entry : rel + "/" + entry;
-      const std::string abs = fs::join(st.root, child);
-      const bool is_dir = fs::is_dir(abs);
-      if (!is_dir && !fs::is_file(abs)) continue;
-      page += "<li><a href=\"/" + html_safe(child) + (is_dir ? "/" : "") + q + "\">" +
-              html_safe(entry) + (is_dir ? "/" : "") + "</a>";
-      if (!is_dir) {
-        page += " <span class=\"muted\">" + human_size(fs::size(abs)) + "</span>";
-      }
-      page += "</li>";
+std::wstring widen(const std::string& s) {
+  const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), nullptr, 0);
+  std::wstring out(static_cast<std::size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, s.data(), (int)s.size(), &out[0], n);
+  return out;
+}
+std::string url_of(const CdnState& st, const CdnFile& f) {
+  return "http://" + local_ip() + ":" + std::to_string(st.port) + "/" + f.name;
+}
+
+void copy_to_clipboard(const std::string& text) {
+  if (!OpenClipboard(nullptr)) return;
+  EmptyClipboard();
+  const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0);
+  HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(wide_len + 1) * sizeof(wchar_t));
+  if (mem != nullptr) {
+    wchar_t* dst = static_cast<wchar_t*>(GlobalLock(mem));
+    if (dst != nullptr) {
+      MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), dst, wide_len);
+      dst[wide_len] = 0;
+      GlobalUnlock(mem);
+      SetClipboardData(CF_UNICODETEXT, mem);
     }
-  } catch (...) {
   }
-  page += "</ul></body></html>";
+  CloseClipboard();
+}
+
+void add_file_locked(CdnState& st, const std::string& abs, int* count) {
+  if (!fs::is_file(abs)) return;
+  for (const auto& f : st.files) {
+    if (f.path == abs) return;
+  }
+  CdnFile f;
+  f.id = st.next_id++;
+  f.path = abs;
+  f.name = fs::filename(abs);
+  f.size = static_cast<u64>(fs::size(abs));
+  f.status = "normal";
+  st.files.push_back(f);
+  if (count != nullptr) ++(*count);
+}
+
+void add_path(CdnState& st, const std::string& abs, int* count) {
+  if (fs::is_file(abs)) {
+    std::lock_guard<std::mutex> lock(st.mu);
+    add_file_locked(st, abs, count);
+    return;
+  }
+  if (!fs::is_dir(abs)) return;
+  std::vector<std::string> stack{abs};
+  while (!stack.empty()) {
+    const std::string dir = stack.back();
+    stack.pop_back();
+    for (const auto& child : fs::list_dir(dir)) {
+      const std::string full = fs::join(dir, child);
+      if (fs::is_dir(full)) {
+        stack.push_back(full);
+      } else if (fs::is_file(full)) {
+        std::lock_guard<std::mutex> lock(st.mu);
+        add_file_locked(st, full, count);
+      }
+    }
+  }
+}
+
+void refresh_data(CdnState& st, std::vector<CdnFile*> picked) {
+  for (CdnFile* f : picked) {
+    if (fs::is_file(f->path)) {
+      f->size = static_cast<u64>(fs::size(f->path));
+      f->status = "normal";
+    } else {
+      f->status = "error";
+    }
+  }
+}
+
+/* One console command, e.g. "copy.url.all", "add.path C:\x\y.bin". */
+void run_command(CdnState& st, const std::string& line) {
+  std::istringstream is(line);
+  std::string cmd;
+  is >> cmd;
+  if (cmd.empty()) return;
+  std::string rest;
+  std::getline(is, rest);
+  while (!rest.empty() && (rest.front() == ' ' || rest.front() == '\t')) rest.erase(rest.begin());
+  while (!rest.empty() && (rest.back() == '\r' || rest.back() == '\n')) rest.pop_back();
+
+  const auto say = [](const char* en, const char* zh, const std::vector<std::string>& args) {
+    cdn_line(fill(tr(en, zh), args));
+  };
+
+  if (cmd == "copy.url.all" || cmd.rfind("copy.url.", 0) == 0) {
+    const bool by_id = cmd.find("fileid") != std::string::npos;
+    const bool by_name = cmd.find("filename") != std::string::npos;
+    std::lock_guard<std::mutex> lock(st.mu);
+    std::string text;
+    int n = 0;
+    for (const auto& f : st.files) {
+      const bool hit = (!by_id && !by_name) ||
+                       (by_id && std::to_string(f.id) == rest) || (by_name && f.name == rest);
+      if (!hit) continue;
+      if (!text.empty()) text += "\r\n";
+      text += url_of(st, f);
+      ++n;
+    }
+    if (n > 0) copy_to_clipboard(text);
+    say("%1 file(s) url is/are copied.", "复制了%1个文件的URL。", {std::to_string(n)});
+    return;
+  }
+  if (cmd.rfind("copy.fileid", 0) == 0) {
+    const bool by_name = cmd.find("name") != std::string::npos;
+    std::lock_guard<std::mutex> lock(st.mu);
+    std::string text;
+    int n = 0;
+    for (const auto& f : st.files) {
+      const bool hit = !by_name || f.name == rest;
+      if (!hit) continue;
+      if (!text.empty()) text += "\r\n";
+      text += std::to_string(f.id);
+      ++n;
+    }
+    if (n > 0) copy_to_clipboard(text);
+    say("%1 file(s) ID is/are copied.", "复制了%1个文件的ID。", {std::to_string(n)});
+    return;
+  }
+  if (cmd.rfind("add", 0) == 0) {
+    int count = 0;
+    add_path(st, fs::absolute(rest), &count);
+    say("%1 file(s) is/are added.", "添加了%1个文件。", {std::to_string(count)});
+    return;
+  }
+  if (cmd.rfind("del", 0) == 0) {
+    const bool by_id = cmd.find("id") != std::string::npos;
+    std::lock_guard<std::mutex> lock(st.mu);
+    int removed = 0;
+    for (auto it = st.files.begin(); it != st.files.end();) {
+      const bool hit = by_id ? (std::to_string(it->id) == rest) : (it->name == rest);
+      if (hit) {
+        it = st.files.erase(it);
+        ++removed;
+      } else {
+        ++it;
+      }
+    }
+    say("%1 file(s) is/are deleted.", "删除了%1个文件。", {std::to_string(removed)});
+    return;
+  }
+  if (cmd.rfind("refresh", 0) == 0) {
+    const bool data = cmd.find("data") != std::string::npos;
+    const bool by_id = cmd.find("id") != std::string::npos;
+    const bool by_name = cmd.find("name") != std::string::npos;
+    std::lock_guard<std::mutex> lock(st.mu);
+    std::vector<CdnFile*> picked;
+    for (auto& f : st.files) {
+      const bool hit = (!by_id && !by_name) ||
+                       (by_id && std::to_string(f.id) == rest) || (by_name && f.name == rest);
+      if (hit) picked.push_back(&f);
+    }
+    if (data) {
+      refresh_data(st, picked);
+      say("%1 file(s) data is/are refreshed.", "刷新了%1个文件的数据。",
+          {std::to_string(picked.size())});
+    } else {
+      for (CdnFile* f : picked) {
+        f->status = fs::is_file(f->path) ? "normal" : "error";
+      }
+      say("%1 file(s) status is/are refreshed.", "刷新了%1个文件的状态。",
+          {std::to_string(picked.size())});
+    }
+    return;
+  }
+  if (cmd == "exit" || cmd == "quit" || cmd == "stop") {
+    st.stop = true;
+    return;
+  }
+  say("Unknown command: %1", "未知命令：%1", {cmd});
+}
+
+std::string folder_page(const CdnState& st, const std::vector<CdnFile>& files,
+                        const std::string& key) {
+  std::string page =
+      "<!doctype html><html><head><meta charset=\"utf-8\"><title>inv cdn</title><style>"
+      "body{font-family:Segoe UI,Arial,sans-serif;background:#0d1117;color:#e6edf3;margin:24px}"
+      " a{color:#7ee787;text-decoration:none} a:hover{text-decoration:underline}"
+      " li{margin:6px 0} .muted{color:#8b949e} table{border-collapse:collapse}"
+      " td,th{border:1px solid #30363d;padding:6px 10px;text-align:left}</style></head><body>";
+  page += "<h1>" + html_safe(st.password.empty() ? std::string("inv cdn") : std::string("inv cdn")) +
+          "</h1><table><tr><th>Filename</th><th>FileID</th><th>Size</th><th>Status</th></tr>";
+  const std::string q = key.empty() ? std::string() : ("?k=" + key);
+  for (const auto& f : files) {
+    page += "<tr><td><a href=\"/" + html_safe(f.name) + q + "\">" + html_safe(f.name) +
+            "</a></td><td>" + std::to_string(f.id) + "</td><td class=\"muted\">" +
+            human_size(static_cast<i64>(f.size)) + "</td><td class=\"muted\">" + f.status +
+            "</td></tr>";
+  }
+  page += "</table></body></html>";
   return page;
 }
 
@@ -158,11 +366,6 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
   } else if (peer.ss_family == AF_INET6) {
     inet_ntop(AF_INET6, &reinterpret_cast<sockaddr_in6*>(&peer)->sin6_addr, peer_text,
               sizeof(peer_text));
-  }
-  {
-    std::lock_guard<std::mutex> lock(st.log);
-    printf("One device from %s has connected.\n", peer_text);
-    fflush(stdout);
   }
   st.active.fetch_add(1);
   st.requests.fetch_add(1);
@@ -201,6 +404,10 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     return url_decode_light(raw);
   };
   const std::string key = query_val("k");
+  cdn_line(fill(tr("An device from %1 has connected to %2, click [here] to stop.",
+                   "来自 %1 的设备已连接到 %2，点击[这里]停止。"),
+                {std::string(peer_text),
+                 "http://" + local_ip() + ":" + std::to_string(st.port) + target}));
 
   if (!st.password.empty() && key != st.password) {
     const std::string head = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n"
@@ -216,35 +423,40 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
   std::string rel = url_decode_light(target);
   while (!rel.empty() && rel[0] == '/') rel.erase(0, 1);
   while (!rel.empty() && rel.back() == '/') rel.pop_back();
-  if (rel.find("..") != std::string::npos) rel.clear();
 
-  /* A folder publish answers "/" and real directories with a listing. */
-  std::string disk = st.root;
-  bool listing = false;
-  if (st.is_dir) {
-    if (rel.empty()) {
-      listing = true;
-    } else {
-      disk = fs::join(st.root, rel);
-      if (fs::is_dir(disk)) listing = true;
+  /* Find the file the request names: by URL name, by id, or ?id=. */
+  std::string wanted = rel;
+  const std::string id_query = query_val("id");
+  if (!id_query.empty()) wanted = id_query;
+  std::string disk;
+  CdnFile* picked = nullptr;
+  bool listing = rel.empty();
+  {
+    std::lock_guard<std::mutex> lock(st.mu);
+    for (auto& f : st.files) {
+      if (f.name == wanted || std::to_string(f.id) == wanted) {
+        picked = &f;
+        disk = f.path;
+        break;
+      }
+    }
+    if (listing) {
+      const std::string page = folder_page(st, st.files, st.password.empty() ? std::string() : st.password);
+      char head[256];
+      const int hn = std::snprintf(head, sizeof(head),
+                                  "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
+                                  "Content-Length: %llu\r\nConnection: close\r\n\r\n",
+                                  static_cast<unsigned long long>(page.size()));
+      send_all(cs, head, static_cast<std::size_t>(hn), st);
+      if (method != "HEAD") send_all(cs, page.data(), page.size(), st);
+      shutdown(cs, SD_SEND);
+      closesocket(cs);
+      st.active.fetch_sub(1);
+      st.any_done = true;
+      return;
     }
   }
-  if (listing) {
-    const std::string page = folder_page(st, rel, st.password.empty() ? std::string() : st.password);
-    char head[256];
-    const int hn = std::snprintf(head, sizeof(head),
-                                "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\n"
-                                "Content-Length: %llu\r\nConnection: close\r\n\r\n",
-                                static_cast<unsigned long long>(page.size()));
-    send_all(cs, head, static_cast<std::size_t>(hn), st);
-    if (method != "HEAD") send_all(cs, page.data(), page.size(), st);
-    shutdown(cs, SD_SEND);
-    closesocket(cs);
-    st.active.fetch_sub(1);
-    st.any_done = true;
-    return;
-  }
-  if (!fs::is_file(disk)) {
+  if (picked == nullptr || !fs::is_file(disk)) {
     const std::string body = "<h1>404</h1>";
     char head[256];
     const int hn = std::snprintf(head, sizeof(head),
@@ -260,8 +472,7 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
     return;
   }
 
-  const u64 size = st.is_dir ? static_cast<u64>(fs::size(disk)) : st.size;
-  const std::string file_name = st.is_dir ? fs::filename(disk) : st.name;
+  const u64 size = static_cast<u64>(fs::size(disk));
   u64 start = 0;
   u64 end = size == 0 ? 0 : size - 1;
   const std::size_t rr = req.find("bytes=");
@@ -303,44 +514,36 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
                        static_cast<unsigned long long>(length),
                        static_cast<unsigned long long>(start),
                        static_cast<unsigned long long>(end),
-                       static_cast<unsigned long long>(size), file_name.c_str());
+                       static_cast<unsigned long long>(size), picked->name.c_str());
   } else {
     hn = std::snprintf(header, sizeof(header),
                        "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\n"
                        "Content-Length: %llu\r\nAccept-Ranges: bytes\r\n"
                        "Content-Disposition: attachment; filename=\"%s\"\r\nConnection: close\r\n\r\n",
-                       static_cast<unsigned long long>(length), file_name.c_str());
+                       static_cast<unsigned long long>(length), picked->name.c_str());
   }
   send_all(cs, header, static_cast<std::size_t>(hn), st);
-
   if (method != "HEAD") {
-    std::ifstream in(disk.c_str(), std::ios::binary);
-    if (!in) {
-      closesocket(cs);
-      st.active.fetch_sub(1);
-      return;
-    }
-    in.seekg(static_cast<std::streamoff>(start), std::ios::beg);
-    std::vector<char> chunk(256 * 1024);
-    u64 left = length;
-    while (left > 0 && !st.stop.load()) {
-      const std::size_t want = static_cast<std::size_t>(std::min<u64>(left, chunk.size()));
-      in.read(chunk.data(), static_cast<std::streamsize>(want));
-      const std::streamsize got = in.gcount();
-      if (got <= 0) break;
-      send_all(cs, chunk.data(), static_cast<std::size_t>(got), st);
-      left -= static_cast<u64>(got);
+    /* Paths like D:\丁陈子豪\音乐\x.wav are UTF-8, not ANSI: open through the wide API. */
+    std::ifstream in(widen(disk).c_str(), std::ios::binary);
+    if (in) {
+      in.seekg(static_cast<std::streamoff>(start), std::ios::beg);
+      std::vector<char> chunk(256 * 1024);
+      u64 left = length;
+      while (left > 0 && !st.stop.load()) {
+        const std::size_t want = static_cast<std::size_t>(std::min<u64>(left, chunk.size()));
+        in.read(chunk.data(), static_cast<std::streamsize>(want));
+        const std::streamsize got = in.gcount();
+        if (got <= 0) break;
+        send_all(cs, chunk.data(), static_cast<std::size_t>(got), st);
+        left -= static_cast<u64>(got);
+      }
     }
   }
   shutdown(cs, SD_SEND);
   closesocket(cs);
   st.active.fetch_sub(1);
   st.any_done = true;
-  {
-    std::lock_guard<std::mutex> lock(st.log);
-    printf("Connection from %s finished.\n", peer_text);
-    fflush(stdout);
-  }
 }
 
 }  // namespace
@@ -364,25 +567,28 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       raw_path = tok;
       continue;
     }
-    if (port == 8388) port = std::atoi(tok.c_str());
+    port = std::atoi(tok.c_str());
   }
   if (raw_path.empty()) fail(3101, "cdn needs a file or folder to publish", std::string());
   const std::string abs = fs::absolute(raw_path);
-  const bool is_dir = fs::is_dir(abs);
-  if (!is_dir && !fs::is_file(abs)) fail(3101, msg("store.no_dir"), abs);
+  if (!fs::is_file(abs) && !fs::is_dir(abs)) fail(3101, msg("store.no_dir"), abs);
 
   CdnState st;
-  st.root = abs;
-  st.name = fs::filename(abs);
-  st.is_dir = is_dir;
   st.password = password;
-  st.size = is_dir ? 0 : static_cast<u64>(fs::size(abs));
+  {
+    int count = 0;
+    add_path(st, abs, &count);
+  }
+  if (st.files.empty()) fail(3101, "nothing to publish there", abs);
   const double duration = [&]() {
     const std::string text = opt_value(args, "-duration", std::string());
     return text.empty() ? 0.0 : std::atof(text.c_str());
   }();
   const bool once = has_flag(args, "-once");
-  const std::string bind_addr = opt_value(args, "-bind", std::string("0.0.0.0"));
+  std::string bind_addr = opt_value(args, "-bind", std::string());
+  if (bind_addr.empty() || bind_addr == "all" || bind_addr == "*") bind_addr = "0.0.0.0";
+  if (bind_addr == "localhost" || bind_addr == "local") bind_addr = "127.0.0.1";
+  if (bind_addr == "lan" || bind_addr == "intranet") bind_addr = local_ip();
 
   WSADATA wsa;
   if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) fail(3101, "winsock did not start", std::string());
@@ -411,29 +617,49 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
     getsockname(listener, reinterpret_cast<sockaddr*>(&actual), &len);
     port = ntohs(actual.sin_port);
   }
-
+  st.port = port;
   const std::string lan = local_ip();
-  const std::string suffix = password.empty() ? std::string() : ("?k=" + password);
-  const std::string tail = is_dir ? std::string() : st.name;
-  const std::string link =
-      "http://" + lan + ":" + std::to_string(port) + "/" + tail + suffix;
-  printf("File [%s] was published.\n", st.name.c_str());
-  printf("Link: %s\n", link.c_str());
-  printf("Local: http://127.0.0.1:%d/%s%s\n", port, tail.c_str(), suffix.c_str());
-  if (is_dir) {
-    printf("Folder: %d entries, listing at /  Password: %s\n",
-           static_cast<int>(fs::list_dir(abs).size()), password.empty() ? "(none)" : "required");
-  } else {
-    printf("Size: %s  Port: %d  Password: %s\n", human_size(static_cast<i64>(st.size)).c_str(),
-           port, password.empty() ? "(none)" : "required");
+  const std::string key_suffix = password.empty() ? std::string() : ("?k=" + password);
+  /* The advertised host follows the bind: 0.0.0.0 reaches every interface, so
+     the table uses the LAN address; a narrower bind uses what it was given. */
+  const std::string public_host = (bind_addr == "0.0.0.0") ? lan : bind_addr;
+
+  cdn_line(tr("Server starting...", "服务器启动中……"));
+  cdn_line(fill(tr("Server is started on %1.", "服务器已在 %1 上启动。"), {std::to_string(port)}));
+  cdn_line(fill(tr("Listening on %1:%2 (localhost, LAN and 0.0.0.0 all reach it).",
+                   "监听 %1:%2（localhost、内网与 0.0.0.0 都可以访问）。"),
+                {bind_addr, std::to_string(port)}));
+  cdn_raw(tr("File URLs:", "文件链接："));
+  cdn_raw(tr("Filename(Click to copy)\tFileID(Click to copy)\tURL(Click to copy)",
+             "文件名（点击复制）\t文件ID（点击复制）\tURL（点击复制）"));
+  for (const auto& f : st.files) {
+    std::string url = "http://" + public_host + ":" + std::to_string(port) + "/" + f.name + key_suffix;
+    if (url.size() > 60) url = url.substr(0, 57) + "...";
+    std::string name = f.name;
+    if (name.size() > 32) name = name.substr(0, 29) + "...";
+    cdn_raw(name + "\t" + std::to_string(f.id) + "\t" + url);
   }
-  fflush(stdout);
+  cdn_raw(fill(tr("Page URL(Click to copy): %1", "页面链接（点击复制）：%1"),
+               {"http://" + public_host + ":" + std::to_string(port) + "/" + key_suffix}));
+  cdn_raw(fill(tr("Local URL: %1", "本地链接：%1"),
+               {"http://127.0.0.1:" + std::to_string(port) + "/" + key_suffix}));
+  cdn_raw(fill(tr("LAN URL: %1", "内网链接：%1"),
+               {"http://" + lan + ":" + std::to_string(port) + "/" + key_suffix}));
+  cdn_raw(fill(tr("Wildcard URL: %1", "通配链接：%1"),
+               {"http://0.0.0.0:" + std::to_string(port) + "/" + key_suffix}));
+
+  /* Console: read commands from stdin while the server runs. */
+  std::thread console([&st]() {
+    std::string line;
+    while (!st.stop.load() && std::getline(std::cin, line)) {
+      run_command(st, line);
+    }
+  });
 
   const auto started = std::chrono::steady_clock::now();
   std::vector<std::thread> workers;
   u64 last_sent = 0;
   auto last_tick = started;
-  u64 peak_rate = 0;
   while (!st.stop.load()) {
     fd_set set;
     FD_ZERO(&set);
@@ -456,18 +682,20 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       const u64 sent = st.total_sent.load();
       const u64 delta = sent - last_sent;
       const u64 rate = static_cast<u64>(static_cast<double>(delta) / since);
-      if (rate > peak_rate) peak_rate = rate;
-      const double elapsed = std::chrono::duration<double>(now - started).count();
-      char line[360];
-      std::snprintf(line, sizeof(line),
-                    "%6.1f MB/s  %s sent  devices: %d  up: %.0fs  peak: %s/s  file: %s (%s)",
-                    static_cast<double>(rate) / (1024.0 * 1024.0),
-                    human_size(static_cast<i64>(sent)).c_str(), st.active.load(), elapsed,
-                    human_size(static_cast<i64>(peak_rate)).c_str(), st.name.c_str(),
-                    human_size(static_cast<i64>(st.size)).c_str());
-      std::lock_guard<std::mutex> lock(st.log);
-      printf("%s\n", line);
-      fflush(stdout);
+      bool all_ok = true;
+      {
+        std::lock_guard<std::mutex> lock(st.mu);
+        for (const auto& f : st.files) {
+          if (f.status != "normal") all_ok = false;
+        }
+      }
+      const std::string status = all_ok ? std::string("normal") : std::string("error");
+      cdn_line(fill(tr("File status:[%1] Download speed:[%2] Upload speed:[%3] Connection:[%4] "
+                       "Totaldown:[%5] Totalup:[%6]",
+                       "文件状态：[%1] 下载速度：[%2] 上传速度：[%3] 连接数：[%4] 总下载：[%5] 总上传：[%6]"),
+                    {status, human_size(static_cast<i64>(rate)) + "/s", "0 B/s",
+                     std::to_string(st.active.load()), human_size(static_cast<i64>(sent)),
+                     std::string("0 B")}));
       last_sent = sent;
       last_tick = now;
     }
@@ -479,14 +707,13 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   for (auto& w : workers) {
     if (w.joinable()) w.join();
   }
+  if (console.joinable()) console.detach();
   WSACleanup();
-  printf("Stopped. %s sent in total, %llu request(s).\n",
-         human_size(static_cast<i64>(st.total_sent.load())).c_str(),
-         static_cast<unsigned long long>(st.requests.load()));
-  fflush(stdout);
+  cdn_line(fill(tr("Stopped. %1 sent in total, %2 request(s).", "已停止。共发送 %1，%2 个请求。"),
+               {human_size(static_cast<i64>(st.total_sent.load())),
+                std::to_string(st.requests.load())}));
   if (app.json) {
     Json out = Json::object();
-    out.set("file", Json(st.name));
     out.set("port", Json(static_cast<i64>(port)));
     out.set("bytes", Json(static_cast<i64>(st.total_sent.load())));
     out.set("requests", Json(static_cast<i64>(st.requests.load())));

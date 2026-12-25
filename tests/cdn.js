@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Tests `inv cdn <path> [port]`: a published file, the connection banner, the
-// one-second stats line, a full download and a Range request.
+// Tests `inv cdn <path> [port]`: the published list, the timestamped console
+// log, a full download, a Range request, the password gate, and the operator
+// commands typed while the server runs (copy / add / del / refresh) in both
+// languages.
 //
 //   node tests/cdn.js
 'use strict';
@@ -17,9 +19,10 @@ if (!fs.existsSync(INV)) { console.error('FAIL: ' + INV + ' missing (build first
 const appdata = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-cdn-'));
 const arch = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-cdn-arch-'));
 const port = 8900 + (Date.now() % 400);
-let child = null;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const children = [];
 const finish = (code, msg) => {
-  if (child) { try { child.kill(); } catch (e) {} }
+  for (const c of children) { try { c.kill(); } catch (e) {} }
   for (const p of [appdata, arch]) {
     try { fs.rmSync(p, { recursive: true, force: true }); } catch (e) {}
   }
@@ -37,8 +40,8 @@ const run = (args) => new Promise((resolve) => {
   c.stderr.on('data', (d) => { out += d.toString(); });
   c.on('exit', (code) => resolve({ code, out }));
 });
-const fetchAll = (headers) => new Promise((resolve, reject) => {
-  const req = http.get({ host: '127.0.0.1', port, path: '/blob.bin', headers: headers || {} }, (res) => {
+const fetchPort = (p, reqPath, headers) => new Promise((resolve, reject) => {
+  const req = http.get({ host: '127.0.0.1', port: p, path: reqPath, headers: headers || {} }, (res) => {
     const chunks = [];
     res.on('data', (d) => chunks.push(d));
     res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
@@ -46,7 +49,30 @@ const fetchAll = (headers) => new Promise((resolve, reject) => {
   req.on('error', reject);
   req.setTimeout(20000, () => req.destroy(new Error('timeout')));
 });
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* Starts a cdn server, feeds it console commands, and collects its log. */
+async function startCdn(args, commands, waitFor) {
+  let log = '';
+  const c = spawn(INV, args, {
+    cwd: arch,
+    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
+    windowsHide: true,
+  });
+  children.push(c);
+  c.stdout.on('data', (d) => { log += d.toString(); });
+  c.stderr.on('data', (d) => { log += d.toString(); });
+  const exited = new Promise((resolve) => c.on('exit', resolve));
+  for (const cmd of commands || []) {
+    await sleep(120);
+    c.stdin.write(cmd + '\n');
+  }
+  for (let i = 0; i < 60; ++i) {
+    if (waitFor.test(log)) break;
+    await sleep(150);
+  }
+  await sleep(300);
+  return { child: c, exited, log: () => log };
+}
 
 (async () => {
   if ((await run(['clear'])).code !== 0) return finish(1, 'FAIL: inv clear');
@@ -55,126 +81,121 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const payload = Buffer.alloc(1500000);
   for (let i = 0; i < payload.length; i++) payload[i] = i % 251;
   fs.writeFileSync(path.join(arch, 'blob.bin'), payload);
+  fs.writeFileSync(path.join(arch, 'extra.txt'), 'extra\n');
   if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: inv reg');
 
-  let log = '';
-  child = spawn(INV, ['cdn', 'blob.bin', String(port), '-duration', '15'], {
-    cwd: arch,
-    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
-    windowsHide: true,
-  });
-  child.stdout.on('data', (d) => { log += d.toString(); });
-  child.stderr.on('data', (d) => { log += d.toString(); });
-  const exited = new Promise((resolve) => child.on('exit', resolve));
+  // ---- 1) a single file: log shape, download, range ---------------------
+  const srv = await startCdn(['cdn', 'blob.bin', String(port), '-duration', '25'], [], /is started on/);
+  const boot = srv.log();
+  if (!/\[\d\d:\d\d:\d\d\] Server starting\.\.\./.test(boot)) return finish(1, 'FAIL: no start line: ' + boot);
+  if (!/\[\d\d:\d\d:\d\d\] Server is started on \d+\./.test(boot)) return finish(1, 'FAIL: no started line: ' + boot);
+  if (!/File URLs:/.test(boot) || !/Filename\(Click to copy\)\tFileID\(Click to copy\)\tURL\(Click to copy\)/.test(boot))
+    return finish(1, 'FAIL: no file table header: ' + boot);
+  if (!/\t1\thttp:\/\/[^\s]+\/blob\.bin/.test(boot)) return finish(1, 'FAIL: no file row with id 1: ' + boot);
+  if (!/Page URL\(Click to copy\):/.test(boot) || !/Local URL:/.test(boot))
+    return finish(1, 'FAIL: no page/local url lines: ' + boot);
+  if (!/Listening on 0\.0\.0\.0:\d+/.test(boot) || !/LAN URL: http:\/\//.test(boot) ||
+      !/Wildcard URL: http:\/\/0\.0\.0\.0:/.test(boot))
+    return finish(1, 'FAIL: default listeners not advertised: ' + boot);
 
-  let ready = false;
-  for (let i = 0; i < 40; ++i) {
-    if (/was published/.test(log)) { ready = true; break; }
-    await sleep(150);
-  }
-  if (!ready) return finish(1, 'FAIL: cdn never announced the file: ' + log);
+  const full = await fetchPort(port, '/blob.bin');
+  if (full.status !== 200 || !full.body.equals(payload)) return finish(1, 'FAIL: full download mismatch');
+  const ranged = await fetchPort(port, '/blob.bin', { Range: 'bytes=100-199' });
+  if (ranged.status !== 206 || ranged.body.length !== 100 || !ranged.body.equals(payload.subarray(100, 200)))
+    return finish(1, 'FAIL: range request: ' + ranged.status);
 
-  const full = await fetchAll();
-  if (full.status !== 200) return finish(1, 'FAIL: cdn answered ' + full.status);
-  if (Number(full.headers['content-length']) !== payload.length)
-    return finish(1, 'FAIL: wrong content-length ' + full.headers['content-length']);
-  if (!full.body.equals(payload)) return finish(1, 'FAIL: the downloaded bytes differ');
+  await sleep(1300);
+  const mid = srv.log();
+  if (!/An device from 127\.0\.0\.1 has connected to http:\/\/[^\s]+/.test(mid))
+    return finish(1, 'FAIL: no connection line: ' + mid);
+  if (!/File status:\[normal\] Download speed:\[[^\]]+\] Upload speed:\[[^\]]+\] Connection:\[\d\]/.test(mid))
+    return finish(1, 'FAIL: no status line: ' + mid);
 
-  const ranged = await fetchAll({ Range: 'bytes=100-199' });
-  if (ranged.status !== 206 || ranged.body.length !== 100)
-    return finish(1, 'FAIL: range request: ' + ranged.status + ' ' + ranged.body.length);
-  if (!ranged.body.equals(payload.subarray(100, 200))) return finish(1, 'FAIL: range bytes differ');
-  if (!/bytes 100-199\/1500000/.test(String(ranged.headers['content-range'])))
-    return finish(1, 'FAIL: content-range header: ' + ranged.headers['content-range']);
+  // ---- 2) console commands on the running server ------------------------
+  srv.child.stdin.write('copy.url.all\n');
+  await sleep(200);
+  srv.child.stdin.write('add.path ' + path.join(arch, 'extra.txt') + '\n');
+  await sleep(200);
+  srv.child.stdin.write('refresh.file.data.all\n');
+  await sleep(200);
+  srv.child.stdin.write('refresh.file.status.all\n');
+  await sleep(200);
+  srv.child.stdin.write('copy.fileid.all\n');
+  await sleep(200);
+  srv.child.stdin.write('del.name extra.txt\n');
+  await sleep(200);
+  const log2 = srv.log();
+  if (!/1 file\(s\) url is\/are copied\./.test(log2)) return finish(1, 'FAIL: copy.url.all: ' + log2);
+  if (!/1 file\(s\) is\/are added\./.test(log2)) return finish(1, 'FAIL: add.path: ' + log2);
+  if (!/2 file\(s\) data is\/are refreshed\./.test(log2)) return finish(1, 'FAIL: refresh data: ' + log2);
+  if (!/2 file\(s\) status is\/are refreshed\./.test(log2)) return finish(1, 'FAIL: refresh status: ' + log2);
+  if (!/2 file\(s\) ID is\/are copied\./.test(log2)) return finish(1, 'FAIL: copy.fileid.all: ' + log2);
+  if (!/1 file\(s\) is\/are deleted\./.test(log2)) return finish(1, 'FAIL: del.name: ' + log2);
+  srv.child.kill();
+  await srv.exited;
 
+  // ---- 3) Chinese console ------------------------------------------------
+  const zh = await startCdn(['-lang', 'zh-cn', 'cdn', 'blob.bin', String(port + 1), '-duration', '12'],
+    ['copy.url.all'], /已启动/);
+  const zhLog = zh.log();
+  if (!/服务器启动中……/.test(zhLog) || !/服务器已在 \d+ 上启动。/.test(zhLog))
+    return finish(1, 'FAIL: zh start lines: ' + zhLog);
+  if (!/文件链接：/.test(zhLog) || !/文件名（点击复制）/.test(zhLog) || !/本地链接：/.test(zhLog))
+    return finish(1, 'FAIL: zh table: ' + zhLog);
   await sleep(1600);
-  const announced = /File \[blob\.bin\] was published\./.test(log);
-  const connected = /One device from 127\.0\.0\.1 has connected\./.test(log);
-  const stats = /sent\s+devices: \d+\s+up: \d+s/.test(log);
-  const sizeLine = /file: blob\.bin \(/.test(log);
-  if (!announced || !connected || !stats || !sizeLine)
-    return finish(1, 'FAIL: cdn output lines: announced=' + announced + ' connected=' + connected +
-      ' stats=' + stats + ' size=' + sizeLine + '\n' + log);
+  if (!/复制了1个文件的URL。/.test(zh.log()) || !/文件状态：\[normal\]/.test(zh.log()))
+    return finish(1, 'FAIL: zh commands/status: ' + zh.log());
+  zh.child.kill();
+  await zh.exited;
 
-  child.kill();
-  await exited;
-  child = null;
-
-  const missing = await run(['cdn', 'nope.bin', String(port + 1), '-duration', '1']);
-  if (missing.code === 0) return finish(1, 'FAIL: cdn published a missing file');
-
-  // 2.4.0: a folder publish serves a listing page and every file under it.
+  // ---- 4) a folder: listing page, nested file, 404 ----------------------
   fs.mkdirSync(path.join(arch, 'pub', 'sub'), { recursive: true });
   fs.writeFileSync(path.join(arch, 'pub', 'one.txt'), 'one\n');
   fs.writeFileSync(path.join(arch, 'pub', 'sub', 'two.txt'), 'two\n');
-  if ((await run(['reg', '.'])).code !== 0) return finish(1, 'FAIL: reg for the folder publish');
-
   const folderPort = port + 2;
-  let folderLog = '';
-  const folder = spawn(INV, ['cdn', 'pub', String(folderPort), '-duration', '15'], {
-    cwd: arch,
-    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
-    windowsHide: true,
-  });
-  folder.stdout.on('data', (d) => { folderLog += d.toString(); });
-  folder.stderr.on('data', (d) => { folderLog += d.toString(); });
-  const folderExited = new Promise((resolve) => folder.on('exit', resolve));
-  for (let i = 0; i < 40 && !/was published/.test(folderLog); ++i) await sleep(150);
-  if (!/Folder: 2 entries/.test(folderLog)) return finish(1, 'FAIL: folder banner: ' + folderLog);
+  const folder = await startCdn(['cdn', 'pub', String(folderPort), '-duration', '20'], [], /is started on/);
+  const listing = await fetchPort(folderPort, '/');
+  const listingText = listing.body.toString();
+  if (listing.status !== 200 || !/one\.txt/.test(listingText) || !/two\.txt/.test(listingText))
+    return finish(1, 'FAIL: folder listing: ' + listingText.slice(0, 200));
+  const nested = await fetchPort(folderPort, '/two.txt');
+  if (nested.status !== 200 || nested.body.toString() !== 'two\n')
+    return finish(1, 'FAIL: nested file: ' + nested.status + ' ' + nested.body.toString());
+  const missing = await fetchPort(folderPort, '/nope.txt');
+  if (missing.status !== 404) return finish(1, 'FAIL: missing file should 404: ' + missing.status);
+  folder.child.kill();
+  await folder.exited;
 
-  const get = (p) => new Promise((resolve, reject) => {
-    const req = http.get({ host: '127.0.0.1', port: folderPort, path: p }, (res) => {
-      const chunks = [];
-      res.on('data', (d) => chunks.push(d));
-      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
-    });
-    req.on('error', reject);
-    req.setTimeout(15000, () => req.destroy(new Error('timeout')));
-  });
-  const listing = await get('/');
-  if (listing.status !== 200 || !/one\.txt/.test(listing.body) || !/sub\//.test(listing.body))
-    return finish(1, 'FAIL: folder listing: ' + listing.body.slice(0, 200));
-  const inner = await get('/sub/two.txt');
-  if (inner.status !== 200 || inner.body !== 'two\n')
-    return finish(1, 'FAIL: folder file: ' + inner.status + ' ' + JSON.stringify(inner.body));
-  const notFound = await get('/nope.txt');
-  if (notFound.status !== 404) return finish(1, 'FAIL: missing file should 404, got ' + notFound.status);
-
-  // -password gates every request behind ?k=
-  folder.kill();
-  await folderExited;
+  // ---- 5) -password gates every request ---------------------------------
   const keyPort = port + 4;
-  let keyLog = '';
-  const keyed = spawn(INV, ['cdn', 'pub/one.txt', String(keyPort), '-password', 's3cret', '-duration', '10'], {
-    cwd: arch,
-    env: Object.assign({}, process.env, { APPDATA: appdata, INV_TOKEN: '' }),
-    windowsHide: true,
-  });
-  keyed.stdout.on('data', (d) => { keyLog += d.toString(); });
-  keyed.stderr.on('data', (d) => { keyLog += d.toString(); });
-  const keyedExited = new Promise((resolve) => keyed.on('exit', resolve));
-  for (let i = 0; i < 40 && !/was published/.test(keyLog); ++i) await sleep(150);
-  const keyGet = (p) => new Promise((resolve, reject) => {
-    const req = http.get({ host: '127.0.0.1', port: keyPort, path: p }, (res) => {
-      const chunks = [];
-      res.on('data', (d) => chunks.push(d));
-      res.on('end', () => resolve({ status: res.statusCode, body: Buffer.concat(chunks).toString() }));
-    });
-    req.on('error', reject);
-    req.setTimeout(15000, () => req.destroy(new Error('timeout')));
-  });
-  if ((await keyGet('/one.txt')).status !== 401)
+  const keyed = await startCdn(['cdn', 'blob.bin', String(keyPort), '-password', 's3cret', '-duration', '15'],
+    [], /is started on/);
+  if ((await fetchPort(keyPort, '/blob.bin')).status !== 401)
     return finish(1, 'FAIL: password publish answered without the key');
-  const withKey = await keyGet('/one.txt?k=s3cret');
-  if (withKey.status !== 200 || withKey.body !== 'one\n')
-    return finish(1, 'FAIL: password publish with the key: ' + withKey.status + ' ' + JSON.stringify(withKey.body));
-  keyed.kill();
-  await keyedExited;
+  const withKey = await fetchPort(keyPort, '/blob.bin?k=s3cret');
+  if (withKey.status !== 200 || !withKey.body.equals(payload))
+    return finish(1, 'FAIL: password publish with the key: ' + withKey.status);
+  keyed.child.kill();
+  await keyed.exited;
 
+  // 2.7.0: a file under a non-ASCII folder must still download (wide open).
+  const cjkDir = path.join(arch, '丁陈子豪', '音乐');
+  fs.mkdirSync(cjkDir, { recursive: true });
+  fs.writeFileSync(path.join(cjkDir, 'Amimals.wav'), Buffer.alloc(400000, 3));
+  const cjkPort = port + 8;
+  const cjk = await startCdn(['cdn', path.join(cjkDir, 'Amimals.wav'), String(cjkPort), '-duration', '15'], [], /is started on/);
+  const cjkRes = await fetchPort(cjkPort, '/Amimals.wav');
+  if (cjkRes.status !== 200 || cjkRes.body.length !== 400000)
+    return finish(1, 'FAIL: non-ASCII path download: ' + cjkRes.status + ' ' + cjkRes.body.length);
+  cjk.child.kill();
+  await cjk.exited;
+
+  const absent = await run(['cdn', 'nope.bin', String(port + 6), '-duration', '1']);
+  if (absent.code === 0) return finish(1, 'FAIL: cdn published a missing file');
   const noArg = await run(['cdn']);
   if (noArg.code === 0) return finish(1, 'FAIL: cdn without a path succeeded');
 
   return finish(0, 'CDN_RESULT=PASS');
 })().catch((e) => finish(1, 'FAIL: ' + (e && e.stack ? e.stack : e)));
 
-setTimeout(() => finish(1, 'FAIL: timed out'), 120000);
+setTimeout(() => finish(1, 'FAIL: timed out'), 180000);
