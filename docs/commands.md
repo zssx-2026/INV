@@ -1551,6 +1551,7 @@ inv cdn <path> [port]
 | `-json` | — | Print the transfer totals as JSON | 以 JSON 输出传输统计 |
 | `-logfile` | <file> | Append every console line to a file | 把控制台每一行追加写入文件 |
 | `-maxconn` | <n> | Refuse new devices beyond this many connections | 连接数超过此值时拒绝新设备 |
+| `-ascii` | — | Plain English console lines only (no non-ASCII output) | 只用英文/ASCII 行输出 |
 
 ```text
 $ inv cdn -help
@@ -1563,6 +1564,7 @@ usage: inv cdn <path> [port] [options]
   -json                 Print the transfer totals as JSON
   -logfile <file>       Append every console line to a file
   -maxconn <n>          Refuse new devices beyond this many connections
+  -ascii                Plain English console lines only (no non-ASCII output)
 ```
 
 ---

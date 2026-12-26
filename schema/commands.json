@@ -1945,6 +1945,16 @@
       "tr-cn": "連線數超過此值時拒絕新裝置",
       "am-en": "Refuse new devices beyond this many connections"
      }
+    },
+    {
+     "flag": "-ascii",
+     "arg": "",
+     "summary": {
+      "en": "Plain English console lines only (no non-ASCII output)",
+      "zh-cn": "只用英文/ASCII 行输出",
+      "tr-cn": "只用英文/ASCII 行輸出",
+      "am-en": "Plain English console lines only (no non-ASCII output)"
+     }
     }
    ]
   },

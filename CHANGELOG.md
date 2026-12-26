@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.12.0 — 2026-12-26
+
+### cdn: per-file live speed, and `-ascii`
+- The one-second line now ends with the busiest file's current rate:
+  `… Totalup:[0 B] Busiest:[big.bin 978.60KB/s]`. Per-file byte counters are
+  kept per tick, so the value is the file's own speed, not the total.
+- `-ascii` keeps the console in plain English lines even under `-lang zh-cn`,
+  for terminals or log pipelines that can only carry ASCII.
+- Measured throughput: 300 MB off loopback in 0.9 s (~330 MB/s), and a
+  rate-limited client (`curl --limit-rate 30M`) receives the full file at that
+  rate while the tick reports it.
+
 ## 2.11.0 — 2026-12-25
 
 ### cdn validators and a connection cap

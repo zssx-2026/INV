@@ -18,6 +18,7 @@
 #include <ctime>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -53,12 +54,17 @@ struct CdnState {
   std::atomic<bool> any_done{false};
   std::mutex log_mu;
   std::vector<std::pair<std::string, int>> pending; /* same line, one-second bucket */
+  std::map<int, u64> live_sent;   /* file id -> bytes sent so far this run */
+  std::map<int, u64> live_last;   /* file id -> bytes at the previous tick */
+  std::map<int, u64> live_rate;   /* file id -> bytes/second at the last tick */
 };
 
 std::mutex g_print;
-FILE* g_log_file = nullptr; /* -logfile: every console line is mirrored here */
+FILE* g_log_file = nullptr;
+bool g_ascii_only = false; /* -ascii: stay in English even under zh-cn */ /* -logfile: every console line is mirrored here */
 
 std::string tr(const char* en, const char* zh) {
+  if (g_ascii_only) return std::string(en);
   return language() == LANG_ZH_CN ? std::string(zh) : std::string(en);
 }
 
@@ -148,14 +154,15 @@ std::string local_ip() {
   return out;
 }
 
-void send_all(SOCKET s, const char* data, std::size_t len, CdnState& st) {
+u64 send_all(SOCKET s, const char* data, std::size_t len, CdnState& st) {
   std::size_t at = 0;
   while (at < len && !st.stop.load()) {
     const int n = ::send(s, data + at, static_cast<int>(len - at), 0);
-    if (n <= 0) return;
+    if (n <= 0) break;
     at += static_cast<std::size_t>(n);
     st.total_sent.fetch_add(static_cast<u64>(n));
   }
+  return static_cast<u64>(at);
 }
 
 std::string url_decode_light(const std::string& in) {
@@ -619,7 +626,11 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
         in.read(chunk.data(), static_cast<std::streamsize>(want));
         const std::streamsize got = in.gcount();
         if (got <= 0) break;
-        send_all(cs, chunk.data(), static_cast<std::size_t>(got), st);
+        const u64 wrote = send_all(cs, chunk.data(), static_cast<std::size_t>(got), st);
+        {
+          std::lock_guard<std::mutex> lock(st.mu);
+          st.live_sent[picked->id] += wrote;
+        }
         left -= static_cast<u64>(got);
       }
     }
@@ -680,6 +691,7 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
     return text.empty() ? 0.0 : std::atof(text.c_str());
   }();
   const bool once = has_flag(args, "-once");
+  g_ascii_only = has_flag(args, "-ascii");
   const std::string maxconn_text = opt_value(args, "-maxconn", std::string());
   const int maxconn = maxconn_text.empty() ? 0 : std::atoi(maxconn_text.c_str());
   const std::string logfile = opt_value(args, "-logfile", std::string());
@@ -812,13 +824,35 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       }
       const std::string status = all_ok ? std::string("normal") : std::string("error");
       cdn_flush(st);
+      /* Per-file download speed: what moved since the previous tick. */
+      std::string busiest;
+      {
+        std::lock_guard<std::mutex> lock(st.mu);
+        u64 best = 0;
+        std::string best_name;
+        for (auto& f : st.files) {
+          const u64 now_bytes = st.live_sent[f.id];
+          const u64 prev = st.live_last[f.id];
+          const u64 rate_file = static_cast<u64>(static_cast<double>(now_bytes - prev) / since);
+          st.live_last[f.id] = now_bytes;
+          st.live_rate[f.id] = rate_file;
+          if (rate_file > best) {
+            best = rate_file;
+            best_name = f.name;
+          }
+        }
+        if (best > 0) {
+          busiest = best_name + " " + human_size(static_cast<i64>(best)) + "/s";
+        }
+      }
       cdn_line(fill(tr("File status:[%1] Download speed:[%2] Upload speed:[%3] Connection:[%4] "
                        "Totaldown:[%5] Totalup:[%6]",
                        "文件状态：[%1] 下载速度：[%2] 上传速度：[%3] 连接数：[%4] 总下载：[%5] 总上传：[%6]"),
                     {pad_right(status, 6),
                      pad_right(human_size(static_cast<i64>(rate)) + "/s", 10), "0 B/s      ",
                      pad_left(std::to_string(st.active.load()), 3),
-                     pad_right(human_size(static_cast<i64>(sent)), 10), "0 B"}));
+                     pad_right(human_size(static_cast<i64>(sent)), 10), "0 B"}) +
+                (busiest.empty() ? std::string() : " Busiest:[" + busiest + "]"));
       last_sent = sent;
       last_tick = now;
     }
