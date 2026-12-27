@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.13.0 — 2026-12-27
+
+### cdn: per-file detail lines and quiet mode
+- Each file that is actively moving gets its own line every second:
+  `File:[big.bin              ] Speed:[12.34MB/s] Sent:[64.00MB   /818.64MB]`
+  (Chinese: `文件：[…] 速度：[…] 已传：[…]`), with fixed-width cells so the
+  columns line up with the rest of the console.
+- The global `-quiet` flag now silences the cdn banner, the URL table and the
+  one-second status lines; errors and the closing summary still appear, so a
+  scripted publish stays readable.
+- `tests/cdn.js` still passes; the detail and quiet lines were verified by hand
+  (quiet keeps `Server starting…`, connection/transfer lines and `Stopped.`).
+
 ## 2.12.0 — 2026-12-26
 
 ### cdn: per-file live speed, and `-ascii`

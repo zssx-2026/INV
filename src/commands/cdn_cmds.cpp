@@ -60,8 +60,9 @@ struct CdnState {
 };
 
 std::mutex g_print;
-FILE* g_log_file = nullptr;
-bool g_ascii_only = false; /* -ascii: stay in English even under zh-cn */ /* -logfile: every console line is mirrored here */
+FILE* g_log_file = nullptr; /* -logfile: every console line is mirrored here */
+bool g_ascii_only = false;  /* -ascii: stay in English even under zh-cn */
+bool g_quiet = false;       /* -quiet: only errors and the closing summary */
 
 std::string tr(const char* en, const char* zh) {
   if (g_ascii_only) return std::string(en);
@@ -692,6 +693,7 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   }();
   const bool once = has_flag(args, "-once");
   g_ascii_only = has_flag(args, "-ascii");
+  g_quiet = app.quiet || has_flag(args, "-quiet");
   const std::string maxconn_text = opt_value(args, "-maxconn", std::string());
   const int maxconn = maxconn_text.empty() ? 0 : std::atoi(maxconn_text.c_str());
   const std::string logfile = opt_value(args, "-logfile", std::string());
@@ -743,22 +745,22 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   cdn_line(fill(tr("Listening on %1:%2 (localhost, LAN and 0.0.0.0 all reach it).",
                    "监听 %1:%2（localhost、内网与 0.0.0.0 都可以访问）。"),
                 {bind_addr, std::to_string(port)}));
-  cdn_raw(tr("File URLs:", "文件链接："));
-  cdn_raw(pad_right(tr("Filename(Click to copy)", "文件名（点击复制）"), 32) + "  " +
+  if (!g_quiet) cdn_raw(tr("File URLs:", "文件链接："));
+  if (!g_quiet) cdn_raw(pad_right(tr("Filename(Click to copy)", "文件名（点击复制）"), 32) + "  " +
            pad_left(tr("FileID(Click to copy)", "文件ID（点击复制）"), 21) + "  " +
            tr("URL(Click to copy)", "URL（点击复制）"));
   for (const auto& f : st.files) {
     std::string url = "http://" + public_host + ":" + std::to_string(port) + "/" + f.name + key_suffix;
     if (url.size() > 60) url = url.substr(0, 57) + "...";
-    cdn_raw(pad_right(f.name, 32) + "  " + pad_left(std::to_string(f.id), 21) + "  " + url);
+    if (!g_quiet) cdn_raw(pad_right(f.name, 32) + "  " + pad_left(std::to_string(f.id), 21) + "  " + url);
   }
-  cdn_raw(fill(tr("Page URL(Click to copy): %1", "页面链接（点击复制）：%1"),
+  if (!g_quiet) cdn_raw(fill(tr("Page URL(Click to copy): %1", "页面链接（点击复制）：%1"),
                {"http://" + public_host + ":" + std::to_string(port) + "/" + key_suffix}));
-  cdn_raw(fill(tr("Local URL: %1", "本地链接：%1"),
+  if (!g_quiet) cdn_raw(fill(tr("Local URL: %1", "本地链接：%1"),
                {"http://127.0.0.1:" + std::to_string(port) + "/" + key_suffix}));
-  cdn_raw(fill(tr("LAN URL: %1", "内网链接：%1"),
+  if (!g_quiet) cdn_raw(fill(tr("LAN URL: %1", "内网链接：%1"),
                {"http://" + lan + ":" + std::to_string(port) + "/" + key_suffix}));
-  cdn_raw(fill(tr("Wildcard URL: %1", "通配链接：%1"),
+  if (!g_quiet) cdn_raw(fill(tr("Wildcard URL: %1", "通配链接：%1"),
                {"http://0.0.0.0:" + std::to_string(port) + "/" + key_suffix}));
 
   /* Console: read commands from stdin while the server runs. */
@@ -826,6 +828,7 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       cdn_flush(st);
       /* Per-file download speed: what moved since the previous tick. */
       std::string busiest;
+      std::vector<std::string> active_lines;
       {
         std::lock_guard<std::mutex> lock(st.mu);
         u64 best = 0;
@@ -840,19 +843,30 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
             best = rate_file;
             best_name = f.name;
           }
+          if (rate_file > 0) {
+            active_lines.push_back(fill(
+                tr("File:[%1] Speed:[%2/s] Sent:[%3/%4]",
+                   "文件：[%1] 速度：[%2/s] 已传：[%3/%4]"),
+                {pad_right(f.name, 24), pad_right(human_size(static_cast<i64>(rate_file)), 10),
+                 pad_right(human_size(static_cast<i64>(now_bytes)), 10),
+                 human_size(static_cast<i64>(f.size))}));
+          }
         }
         if (best > 0) {
           busiest = best_name + " " + human_size(static_cast<i64>(best)) + "/s";
         }
       }
-      cdn_line(fill(tr("File status:[%1] Download speed:[%2] Upload speed:[%3] Connection:[%4] "
-                       "Totaldown:[%5] Totalup:[%6]",
-                       "文件状态：[%1] 下载速度：[%2] 上传速度：[%3] 连接数：[%4] 总下载：[%5] 总上传：[%6]"),
-                    {pad_right(status, 6),
-                     pad_right(human_size(static_cast<i64>(rate)) + "/s", 10), "0 B/s      ",
-                     pad_left(std::to_string(st.active.load()), 3),
-                     pad_right(human_size(static_cast<i64>(sent)), 10), "0 B"}) +
-                (busiest.empty() ? std::string() : " Busiest:[" + busiest + "]"));
+      if (!g_quiet) {
+        cdn_line(fill(tr("File status:[%1] Download speed:[%2] Upload speed:[%3] Connection:[%4] "
+                         "Totaldown:[%5] Totalup:[%6]",
+                         "文件状态：[%1] 下载速度：[%2] 上传速度：[%3] 连接数：[%4] 总下载：[%5] 总上传：[%6]"),
+                      {pad_right(status, 6),
+                       pad_right(human_size(static_cast<i64>(rate)) + "/s", 10), "0 B/s      ",
+                       pad_left(std::to_string(st.active.load()), 3),
+                       pad_right(human_size(static_cast<i64>(sent)), 10), "0 B"}) +
+                  (busiest.empty() ? std::string() : " Busiest:[" + busiest + "]"));
+        for (const auto& line : active_lines) cdn_line(line);
+      }
       last_sent = sent;
       last_tick = now;
     }
