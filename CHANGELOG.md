@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.14.0 — 2026-12-27
+
+### cdn: a session summary for every published file
+- When the server stops it lists what actually moved:
+  `Summary: big.bin   served   2 time(s), 1.10GB     of 1.10GB` (Chinese:
+  `汇总：big.bin  被请求   2 次，1.10GB / 1.10GB`), one line per file that was
+  requested at least once. Byte counts come from the same per-file counters the
+  live speed line uses, and files nobody asked for are omitted.
+- Gitee mirror caught up (`1e37098`), so all three remotes are in step again.
+
 ## 2.13.0 — 2026-12-27
 
 ### cdn: per-file detail lines and quiet mode

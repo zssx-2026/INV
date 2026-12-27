@@ -57,6 +57,7 @@ struct CdnState {
   std::map<int, u64> live_sent;   /* file id -> bytes sent so far this run */
   std::map<int, u64> live_last;   /* file id -> bytes at the previous tick */
   std::map<int, u64> live_rate;   /* file id -> bytes/second at the last tick */
+  std::map<int, int> live_requests; /* file id -> how many times it was served */
 };
 
 std::mutex g_print;
@@ -552,6 +553,10 @@ void handle_client(SOCKET cs, sockaddr_storage peer, CdnState& st) {
 
   const u64 size = static_cast<u64>(fs::size(disk));
   const std::string etag = etag_of(disk);
+  {
+    std::lock_guard<std::mutex> lock(st.mu);
+    st.live_requests[picked->id] += 1;
+  }
   if (req.find("If-None-Match: " + etag) != std::string::npos) {
     const std::string head = "HTTP/1.1 304 Not Modified\r\nETag: " + etag +
                              "\r\nConnection: close\r\n\r\n";
@@ -888,6 +893,20 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
   cdn_line(fill(tr("Stopped. %1 sent in total, %2 request(s).", "已停止。共发送 %1，%2 个请求。"),
                {human_size(static_cast<i64>(st.total_sent.load())),
                 std::to_string(st.requests.load())}));
+  /* 2.14.0: where the bytes went, file by file. */
+  {
+    std::lock_guard<std::mutex> lock(st.mu);
+    for (const auto& f : st.files) {
+      const u64 bytes = st.live_sent[f.id];
+      const int reqs = st.live_requests[f.id];
+      if (bytes == 0 && reqs == 0) continue;
+      cdn_line(fill(tr("Summary: %1 served %2 time(s), %3 of %4",
+                       "汇总：%1 被请求 %2 次，%3 / %4"),
+                    {pad_right(f.name, 24), pad_left(std::to_string(reqs), 3),
+                     pad_right(human_size(static_cast<i64>(bytes)), 10),
+                     human_size(static_cast<i64>(f.size))}));
+    }
+  }
   if (app.json) {
     Json out = Json::object();
     out.set("port", Json(static_cast<i64>(port)));
