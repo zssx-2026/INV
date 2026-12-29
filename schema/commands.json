@@ -363,6 +363,16 @@
       "tr-cn": "只顯示修改了匹配路徑的快照",
       "am-en": "Only snapshots that changed matching paths"
      }
+    },
+    {
+     "flag": "-graph",
+     "arg": "",
+     "summary": {
+      "en": "Mark the snapshot each other branch forked from",
+      "zh-cn": "标出其它分支是从哪个快照分叉的",
+      "tr-cn": "標出其它分支是從哪個快照分叉的",
+      "am-en": "Mark the snapshot each other branch forked from"
+     }
     }
    ]
   },

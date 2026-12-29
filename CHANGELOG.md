@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.15.0 — 2026-12-29
+
+### `inv log -graph` and a stricter `cdn -once`
+- `inv log -graph` marks where another branch left this one:
+  ```
+  @2  7bcb82941f09  2026-12-29T12:48:50Z  register
+  @1  aed869fb42f1  2026-12-29T12:48:50Z  register
+  |\_ /branches/feat @1
+  ```
+  Branch roots carry no parent pointer in this archive format, so the marker is
+  derived from the only honest evidence there is: the other branch's first
+  snapshot has the same tree (path → blob sha) as one of this branch's
+  snapshots.
+- `inv cdn -once` no longer stops after the first finished transfer: it waits
+  until every published file has been requested at least once and no
+  connection is active.
+- `tests/export-log.js` adds the fork marker assertion.
+
 ## 2.14.0 — 2026-12-27
 
 ### cdn: a session summary for every published file

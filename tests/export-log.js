@@ -95,6 +95,13 @@ const run = (args, cwd) => new Promise((resolve) => {
   if (!Array.isArray(pathDoc) || pathDoc.length !== 2 || pathDoc[0].seq !== 2)
     return finish(1, 'FAIL: log -path -json: ' + pathJson.out.slice(0, 200));
 
+  // 2.15.0: -graph marks where another branch shares this branch's tree.
+  if ((await run(['reg', '-branch', '/branches/side', '.'])).code !== 0)
+    return finish(1, 'FAIL: seeding the side branch');
+  const graph = await run(['log', '-graph']);
+  if (graph.code !== 0 || !graph.out.includes('|\\_ /branches/side @1'))
+    return finish(1, 'FAIL: log -graph did not mark the fork: ' + graph.out);
+
   const grepHit = await run(['log', '-oneline', '-grep', 'register']);
   if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
     return finish(1, 'FAIL: log -grep register: ' + grepHit.out);

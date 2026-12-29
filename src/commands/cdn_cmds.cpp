@@ -876,7 +876,20 @@ int cmd_cdn(App& app, const std::vector<std::string>& args) {
       last_tick = now;
     }
     if (duration > 0 && std::chrono::duration<double>(now - started).count() >= duration) break;
-    if (once && st.any_done.load() && st.active.load() == 0) break;
+    if (once && st.any_done.load() && st.active.load() == 0) {
+      /* Every published file must have been served at least once. */
+      bool all_served = true;
+      {
+        std::lock_guard<std::mutex> lock(st.mu);
+        for (const auto& f : st.files) {
+          if (st.live_requests[f.id] == 0) {
+            all_served = false;
+            break;
+          }
+        }
+      }
+      if (all_served) break;
+    }
   }
   st.stop = true;
   closesocket(listener);
