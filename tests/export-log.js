@@ -102,6 +102,22 @@ const run = (args, cwd) => new Promise((resolve) => {
   if (graph.code !== 0 || !graph.out.includes('|\\_ /branches/side @1'))
     return finish(1, 'FAIL: log -graph did not mark the fork: ' + graph.out);
 
+  // 2.16.0: -all is one row per branch, head snapshot plus fork point. The
+  // archive's own branch is /<dirname> (default_branch), main only holds init.
+  const archBranch = '/' + path.basename(arch);
+  const graphAll = await run(['log', '-graph', '-all']);
+  if (graphAll.code !== 0 || !/^main\s+@1 /m.test(graphAll.out) ||
+      !graphAll.out.includes('\\_ side') ||
+      !graphAll.out.includes('forked from /' + path.basename(arch) + ' @2'))
+    return finish(1, 'FAIL: log -graph -all: ' + graphAll.out);
+  const graphAllJson = await run(['log', '-all', '-json']);
+  let allDoc;
+  try { allDoc = JSON.parse(graphAllJson.out); } catch (e) { return finish(1, 'FAIL: log -all -json is not JSON'); }
+  const sideRow = Array.isArray(allDoc) ? allDoc.find((r) => r.branch === '/branches/side') : null;
+  if (!sideRow || !sideRow.forked_from || sideRow.forked_from.branch !== archBranch ||
+      sideRow.forked_from.seq !== 2 || sideRow.forked_from.root_seq !== 1)
+    return finish(1, 'FAIL: log -all -json fork: ' + graphAllJson.out.slice(0, 300));
+
   const grepHit = await run(['log', '-oneline', '-grep', 'register']);
   if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
     return finish(1, 'FAIL: log -grep register: ' + grepHit.out);

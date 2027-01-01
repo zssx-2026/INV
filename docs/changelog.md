@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.16.0 — 2026-12-31
+
+### `inv log -graph -all` and a fork graph in `inv serve`
+- `inv log -graph -all` prints one row per branch — the head snapshot and where
+  it forked from:
+  ```
+  main           @1  d9b6c9c5fb49  2026-12-31T12:39:42Z  init
+    \_ feat      @2  15a2bd4dedfd  2026-12-31T12:38:11Z  forked from main @4  register
+    \_ sub       @1  ff9e4b9a098c  2026-12-31T12:38:12Z  forked from feat @2  register
+  ```
+  `-oneline` keeps the compact form, and `-json` returns one object per branch
+  with a `forked_from` `{branch, seq, root_seq}` object.
+- `inv serve` draws the same relation on `/branches`: a "Forked from" column in
+  the branch table plus a fork graph where each branch is a row of dots (one per
+  snapshot) starting under the parent snapshot it left from:
+  ```
+  /v1            @4  ●─●─●─●
+    \_ feat      @2        ●─●  forked from /v1 @4
+      \_ sub     @1          ●  forked from feat @2
+  ```
+- `/api/branches` adds `forked_from` to every branch that has one.
+- Fork detection now attributes a branch to the newest branch that already had
+  the same tree, so a branch of a branch names that branch; `inv log -graph` and
+  the serve pages share the same `branch_forks()` code path.
+- Tests: `tests/export-log.js` covers `log -all` text and JSON, `tests/serve.js`
+  covers the `/branches` page and `/api/branches`.
+
 ## 2.15.0 — 2026-12-29
 
 ### `inv log -graph` and a stricter `cdn -once`

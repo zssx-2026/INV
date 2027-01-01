@@ -178,6 +178,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // 2.3.0: the conflict panel resolves a real merge conflict from the browser.
   if ((await run(['reg', '-branch', '/branches/feat', '.'])).code !== 0)
     return finish(1, 'FAIL: seeding the feat branch');
+  // 2.16.0: /branches draws where each branch forked from. The branch came
+  // from the CLI, so the server reloads the archive first.
+  const reloaded = await postJson('/api/reload', {});
+  if (reloaded.status !== 200) return finish(1, 'FAIL: /api/reload: ' + reloaded.body);
+  const branchesPage = await get('/branches');
+  if (branchesPage.status !== 200 || !/Forked from/.test(branchesPage.body) ||
+      !/@[0-9]/.test(branchesPage.body.slice(branchesPage.body.indexOf('forked from '))))
+    return finish(1, 'FAIL: /branches has no fork relation: ' + branchesPage.body.slice(0, 300));
+  const brApi = await get('/api/branches');
+  let brDoc;
+  try { brDoc = JSON.parse(brApi.body); } catch (e) { return finish(1, 'FAIL: /api/branches is not JSON'); }
+  const featRow = Array.isArray(brDoc.branches) ? brDoc.branches.find((b) => b.path === '/branches/feat') : null;
+  if (!featRow || !featRow.forked_from || featRow.forked_from.branch !== '/' + path.basename(arch) || featRow.forked_from.seq < 1)
+    return finish(1, 'FAIL: /api/branches fork: ' + brApi.body.slice(0, 300));
   fs.writeFileSync(path.join(arch, 'a.txt'), 'theirs\n');
   if ((await run(['reg', '-branch', '/branches/feat', '.'])).code !== 0)
     return finish(1, 'FAIL: feat change');

@@ -180,6 +180,7 @@ static std::string page_inline_css() {
   css += ".panel .btn{width:100%;padding:8px 0;background:#238636;border-color:#238636;margin-top:10px}";
   css += ".panel .btn:hover{background:#2ea043}";
   css += ".topic{display:inline-block;background:#1f6feb33;color:#79c0ff;border-radius:999px;padding:2px 10px;font-size:12px;margin:2px 4px 2px 0}";
+  css += ".forkgraph{font-family:Consolas,monospace;font-size:13px;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:12px 14px;overflow-x:auto;color:#c9d1d9;line-height:1.5}";
   return css;
 }
 
@@ -354,13 +355,85 @@ std::string page_history(const Archive& a, const std::string& branch_path) {
 
 std::string page_branches(const Archive& a) {
   const auto bs = a.branches();
+  const auto forks = branch_forks(a);
   std::string inner = "<h1>Branches <span class=\"muted\">" +
                       std::to_string(bs.size()) + "</span></h1>";
-  inner += "<table><tr><th>Branch</th><th>Head</th><th>Created</th><th></th></tr>";
+  /* 2.16.0: fork graph. Each branch is one row of dots (one per snapshot);
+     a branch row starts at the column of the parent snapshot it shares its
+     first tree with, so a fork lines up under the snapshot it left from. */
+  std::vector<BranchInfo> ordered = bs;
+  std::sort(ordered.begin(), ordered.end(), [](const BranchInfo& x, const BranchInfo& y) {
+    if (x.created_ms != y.created_ms) return x.created_ms < y.created_ms;
+    return x.path < y.path;
+  });
+  std::map<std::string, std::size_t> col, depth;
+  for (const BranchInfo& b : ordered) {
+    const auto f = forks.find(b.path);
+    if (f != forks.end() && f->second.found && col.count(f->second.branch)) {
+      col[b.path] = col[f->second.branch] + (std::size_t)std::max<i64>(0, f->second.seq - 1);
+      depth[b.path] = depth[f->second.branch] + 1;
+      continue;
+    }
+    col[b.path] = 0;
+    depth[b.path] = 0;
+  }
+  std::vector<std::string> graph;
+  std::size_t width = 0;
+  std::size_t seq_width = 1;
+  const std::size_t max_cols = 40;
+  for (const BranchInfo& b : bs) {
+    const auto head = a.head(b.path);
+    if (!head) continue;
+    const std::string prefix = depth[b.path] == 0
+        ? std::string() : std::string(2 * depth[b.path], ' ') + "\\_ ";
+    width = std::max(width, prefix.size() + branch_label(b.path).size());
+    seq_width = std::max(seq_width, std::to_string(head->seq).size());
+  }
+  for (const BranchInfo& b : bs) {
+    const auto head = a.head(b.path);
+    if (!head) continue;
+    const std::string prefix = depth[b.path] == 0
+        ? std::string() : std::string(2 * depth[b.path], ' ') + "\\_ ";
+    std::string name = prefix + branch_label(b.path);
+    if (name.size() < width) name += std::string(width - name.size(), ' ');
+    std::string seq_field = "@" + std::to_string(head->seq);
+    if (seq_field.size() < seq_width + 1)
+      seq_field = std::string(seq_width + 1 - seq_field.size(), ' ') + seq_field;
+    const auto f = forks.find(b.path);
+    const bool has_fork = f != forks.end() && f->second.found;
+    const std::size_t total = a.history(b.path, 0).size();
+    const std::size_t shown = std::min<std::size_t>(total, 24);
+    const std::size_t start = std::min(col[b.path], max_cols - 1);
+    std::vector<bool> dot(max_cols, false);
+    for (std::size_t k = 0; k < shown && start + k < max_cols; ++k) dot[start + k] = true;
+    std::size_t last = 0;
+    for (std::size_t p = 0; p < dot.size(); ++p) if (dot[p]) last = p;
+    std::string track;
+    for (std::size_t p = 0; p <= last; ++p) {
+      track += dot[p] ? "\xe2\x97\x8f" : " ";
+      track += (dot[p] && p + 1 < dot.size() && dot[p + 1]) ? "\xe2\x94\x80" : " ";
+    }
+    while (!track.empty() && track.back() == ' ') track.pop_back();
+    if (total > shown) track += "\xe2\x80\xa6";
+    std::string line = name + " " + seq_field + "  " + track;
+    if (has_fork)
+      line += "  forked from " + branch_label(f->second.branch) + " @" +
+              std::to_string(f->second.seq);
+    graph.push_back(line);
+  }
+  inner += "<table><tr><th>Branch</th><th>Head</th><th>Created</th><th>Forked from</th><th></th></tr>";
   for (const BranchInfo& b : bs) {
     inner += "<tr><td>" + html_escape(b.path) + "</td>";
     inner += "<td class=\"muted\">" + std::to_string(b.head_seq) + "</td>";
     inner += "<td class=\"muted\">" + html_escape(iso_time(b.created_ms)) + "</td>";
+    const auto f = forks.find(b.path);
+    if (f != forks.end() && f->second.found) {
+      inner += "<td><a href=\"/history?branch=" + html_escape(f->second.branch) + "\">" +
+               html_escape(branch_label(f->second.branch)) + "</a> @" +
+               std::to_string(f->second.seq) + "</td>";
+    } else {
+      inner += "<td class=\"muted\">&mdash;</td>";
+    }
     if (b.system || b.path == "/" || b.path == "/branches" ||
         b.path.size() <= std::string("/branches/").size()) {
       inner += "<td></td>";
@@ -372,6 +445,12 @@ std::string page_branches(const Archive& a) {
     inner += "</tr>";
   }
   inner += "</table>";
+  if (!graph.empty()) {
+    std::string pre;
+    for (const auto& g : graph) pre += g + "\n";
+    inner += "<h2 style=\"margin-top:18px\">Fork graph</h2><pre class=\"forkgraph\">" +
+             html_escape(pre) + "</pre>";
+  }
   inner += "<h2 style=\"margin-top:18px\">New branch</h2>";
   inner += "<p><input id=\"nb\" placeholder=\"branch name\"> <button class=\"btn\" "
            "onclick=\"mkBranch()\">Create</button></p>";
@@ -1166,12 +1245,21 @@ std::string api_json(const Archive& a, const std::string& branch_path,
     }
     j.set("history", std::move(arr));
   } else if (sub == "branches") {
+    const auto forks = branch_forks(a);
     Json arr = Json::array();
     for (const auto& b : a.branches()) {
       Json e = Json::object();
       e.set("path", b.path);
       e.set("name", b.name);
       e.set("head_seq", b.head_seq);
+      const auto f = forks.find(b.path);
+      if (f != forks.end() && f->second.found) {
+        Json fo = Json::object();
+        fo.set("branch", f->second.branch);
+        fo.set("seq", f->second.seq);
+        fo.set("root_seq", f->second.root_seq);
+        e.set("forked_from", fo);
+      }
       arr.push(std::move(e));
     }
     j.set("branches", std::move(arr));

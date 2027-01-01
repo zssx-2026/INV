@@ -373,6 +373,16 @@
       "tr-cn": "標出其它分支是從哪個快照分叉的",
       "am-en": "Mark the snapshot each other branch forked from"
      }
+    },
+    {
+     "flag": "-all",
+     "arg": "",
+     "summary": {
+      "en": "One row per branch: its head snapshot and fork point",
+      "zh-cn": "每个分支一行：头部快照和分叉点",
+      "tr-cn": "每個分支一行：頭部快照和分叉點",
+      "am-en": "One row per branch: its head snapshot and fork point"
+     }
     }
    ]
   },

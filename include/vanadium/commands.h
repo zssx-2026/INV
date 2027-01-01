@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 #include "core.h"
@@ -56,6 +57,19 @@ bool blame_lines(Archive& a, const std::string& branch, i64 seq, const std::stri
 std::string working_tree_patch(Archive& a, const std::string& branch, const std::string& glob);
 std::string snapshot_patch(Archive& a, const std::string& branch, i64 from, i64 to,
                            const std::string& glob);
+
+/* 2.16.0: where each branch forked from. A branch root snapshot carries no
+   parent pointer, so the fork point is the snapshot of another branch whose
+   tree (path -> blob sha) is identical to this branch's first snapshot. */
+struct BranchFork {
+  std::string branch; /* parent branch path: "/" for main, else /branches/<name> */
+  i64 seq = 0;        /* the parent's snapshot with that tree */
+  i64 root_seq = 0;   /* this branch's own first snapshot */
+  bool found = false;
+};
+std::map<std::string, BranchFork> branch_forks(const Archive& a);
+/* Display name of a branch path: "/" -> "main", "/branches/x" -> "x". */
+std::string branch_label(const std::string& path);
 
 /* Individual commands, one translation unit per family under src/commands. */
 int cmd_help(App&, const std::vector<std::string>&);
