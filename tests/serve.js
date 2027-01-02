@@ -196,6 +196,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (!featRow || !featRow.forked_from || featRow.forked_from.branch !== '/' + path.basename(arch) || featRow.forked_from.seq < 1)
     return finish(1, 'FAIL: /api/branches fork: ' + brApi.body.slice(0, 300));
   // 2.17.0: /history marks the snapshot the other branch forked from.
+  // 2.20.0: each branch links to "diff vs main" and /compare?left=&right=
+  // renders the cross-branch change table with both pickers.
+  const branchesDiff = await get('/branches');
+  const diffHref = branchesDiff.body.match(/href="\/compare\?left=[^"]+&right=[^"]+"/);
+  if (!diffHref) return finish(1, 'FAIL: /branches has no Diff-vs-main link');
+  const branchDiff = await get(diffHref[0].slice(6, -1).replace(/&amp;/g, '&'));
+  if (branchDiff.status !== 200 || !/class="badge"/.test(branchDiff.body) ||
+      (branchDiff.body.match(/branchpick/g) || []).length !== 2)
+    return finish(1, 'FAIL: cross-branch compare page: ' + branchDiff.body.slice(0, 300));
   const histFork = await get('/history');
   if (!/class="forkline"/.test(histFork.body) || !/@[0-9]/.test(histFork.body.slice(histFork.body.indexOf('forkline'))))
     return finish(1, 'FAIL: /history has no fork marker: ' + histFork.body.slice(0, 300));

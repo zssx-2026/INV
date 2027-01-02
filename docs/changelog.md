@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.20.0 — 2027-01-02
+
+### Cross-branch compare on `inv serve`
+- `/compare?left=<branch>&right=<branch>` renders the cross-branch change table
+  the 2.19.0 CLI form prints: statuses relative to the left side (`A` only on
+  the right, `D` only on the left, `M` differs), sizes, and inline hunks for up
+  to 20 changed text files. Both sides are branch pickers, so a browser visitor
+  can diff any two branches without a CLI; `?lseq=@n`/`?rseq=@n` pin a specific
+  snapshot instead of the head.
+- `/branches` links every branch to its "Diff vs main" page
+  (`/compare?left=/&right=<branch>`), next to the Delete button.
+- The existing `/compare` (working tree) and `/compare?from=@a&to=@b`
+  (two snapshots of one branch) forms are unchanged; the new form only applies
+  when both `left` and `right` name existing branches.
+- Tests: `tests/serve.js` follows the Diff-vs-main link from `/branches` and
+  checks the change table and the two pickers.
+
 ## 2.19.0 — 2027-01-02
 
 ### Cross-branch `inv diff`
