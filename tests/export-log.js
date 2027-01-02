@@ -118,6 +118,19 @@ const run = (args, cwd) => new Promise((resolve) => {
       sideRow.forked_from.seq !== 2 || sideRow.forked_from.root_seq !== 1)
     return finish(1, 'FAIL: log -all -json fork: ' + graphAllJson.out.slice(0, 300));
 
+  // 2.17.0: -topo merges every branch into one timeline with a gutter: a
+  // branch's snapshots sit in its own column, the fork draws a corner.
+  const topo = await run(['log', '-all', '-topo']);
+  if (topo.code !== 0 || !/^o +main +@1 /m.test(topo.out) ||
+      !/\u256e/.test(topo.out) || topo.out.split('\n').filter(Boolean).length !== 4)
+    return finish(1, 'FAIL: log -all -topo: ' + topo.out);
+  const topoJson = await run(['log', '-all', '-topo', '-json']);
+  let topoDoc;
+  try { topoDoc = JSON.parse(topoJson.out); } catch (e) { return finish(1, 'FAIL: log -all -topo -json is not JSON'); }
+  if (!Array.isArray(topoDoc) || topoDoc.length !== 4 ||
+      !topoDoc.every((r, i) => i === 0 || topoDoc[i - 1].time <= r.time))
+    return finish(1, 'FAIL: log -all -topo -json order: ' + topoJson.out.slice(0, 200));
+
   const grepHit = await run(['log', '-oneline', '-grep', 'register']);
   if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
     return finish(1, 'FAIL: log -grep register: ' + grepHit.out);

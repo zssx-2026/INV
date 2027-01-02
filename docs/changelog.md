@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.17.0 — 2027-01-02
+
+### `inv log -all -topo`: one timeline for every branch
+- `inv log -graph -all -topo` merges every branch's snapshots into one list
+  ordered by time, with a gutter column per branch: `o` is that branch's
+  snapshot, `│` means the branch is still alive, and a fork draws `─╮` from the
+  snapshot column it left to the new branch column:
+  ```
+  o  main     @1  92a2f4cc30bd  2027-01-02T03:35:32Z  init
+    o  /t1      @1  2610e1f24018  2027-01-02T03:35:32Z  first
+    o ╮  /t1      @2  f0d09c7e8a43  2027-01-02T03:35:33Z  second
+    │ o  feat     @1  f257aab811f0  2027-01-02T03:35:33Z  feat root
+    │ o  feat     @2  6ae1412deb3b  2027-01-02T03:35:33Z  feat work
+    o ─ ╮  /t1      @3  f4c982e79c5b  2027-01-02T03:35:33Z  third
+  ```
+  Columns follow branch creation order so a child always sits right of the
+  column it forked from. Up to 8 branches get columns; with more, `-all` falls
+  back to the one-row-per-branch view. `-json` gives the merged timeline as one
+  object per snapshot (`branch`, `name`, `seq`, `id`, `time`, `message`) and
+  `-oneline` keeps the short sha.
+- `inv serve /history` marks each snapshot another branch forked from with a
+  `|\_ /branches/feat @1` line linking to that branch (same shape as
+  `inv log -graph`).
+- New option `-topo` on `log` (schema, docs, help), plus the small `.forkline`
+  style in `web/pages/style.css`.
+
 ## 2.16.0 — 2026-12-31
 
 ### `inv log -graph -all` and a fork graph in `inv serve`

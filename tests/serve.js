@@ -192,6 +192,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const featRow = Array.isArray(brDoc.branches) ? brDoc.branches.find((b) => b.path === '/branches/feat') : null;
   if (!featRow || !featRow.forked_from || featRow.forked_from.branch !== '/' + path.basename(arch) || featRow.forked_from.seq < 1)
     return finish(1, 'FAIL: /api/branches fork: ' + brApi.body.slice(0, 300));
+  // 2.17.0: /history marks the snapshot the other branch forked from.
+  const histFork = await get('/history');
+  if (!/class="forkline"/.test(histFork.body) || !/@[0-9]/.test(histFork.body.slice(histFork.body.indexOf('forkline'))))
+    return finish(1, 'FAIL: /history has no fork marker: ' + histFork.body.slice(0, 300));
   fs.writeFileSync(path.join(arch, 'a.txt'), 'theirs\n');
   if ((await run(['reg', '-branch', '/branches/feat', '.'])).code !== 0)
     return finish(1, 'FAIL: feat change');

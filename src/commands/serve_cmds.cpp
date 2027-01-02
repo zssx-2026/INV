@@ -181,6 +181,7 @@ static std::string page_inline_css() {
   css += ".panel .btn:hover{background:#2ea043}";
   css += ".topic{display:inline-block;background:#1f6feb33;color:#79c0ff;border-radius:999px;padding:2px 10px;font-size:12px;margin:2px 4px 2px 0}";
   css += ".forkgraph{font-family:Consolas,monospace;font-size:13px;background:#161b22;border:1px solid #30363d;border-radius:6px;padding:12px 14px;overflow-x:auto;color:#c9d1d9;line-height:1.5}";
+  css += ".forkline{font-family:Consolas,monospace;font-size:12px;color:#8b949e;margin:2px 0 0 18px}";
   return css;
 }
 
@@ -340,6 +341,14 @@ std::string page_history(const Archive& a, const std::string& branch_path) {
     inner += "<div class=\"blank\">No commits yet. Make changes and run <code>inv add</code>.</div>";
     return page_shell("History", "History", inner);
   }
+  /* 2.17.0: a commit another branch forked from carries the branch marker,
+     the same "|\_ name @seq" line "inv log -graph" prints. */
+  const auto forks = branch_forks(a);
+  std::map<i64, std::vector<std::pair<std::string, i64>>> fork_rows;
+  for (const auto& kv : forks) {
+    if (!kv.second.found || kv.second.branch != branch_path) continue;
+    fork_rows[kv.second.seq].push_back({kv.first, kv.second.root_seq});
+  }
   for (const auto& s : hist) {
     inner += "<div class=\"commitcard\"><span class=\"msg\">" +
              html_escape(s.message.empty() ? "(no message)" : s.message) +
@@ -349,6 +358,13 @@ std::string page_history(const Archive& a, const std::string& branch_path) {
              std::to_string(s.seq > 1 ? s.seq - 1 : s.seq) + "&to=@" + std::to_string(s.seq) +
              "&branch=" + html_escape(branch_path) + "\">" + std::to_string(s.seq) + "</a></span>" +
              "<span class=\"sha\">" + html_escape(iso_time(s.time_ms)) + "</span></div>";
+    const auto fr = fork_rows.find(s.seq);
+    if (fr == fork_rows.end()) continue;
+    for (const auto& child : fr->second) {
+      inner += "<div class=\"forkline\">|\\_ <a href=\"/history?branch=" +
+               html_escape(child.first) + "\">" + html_escape(child.first) + "</a> @" +
+               std::to_string(child.second) + "</div>";
+    }
   }
   return page_shell("History", "History", inner);
 }

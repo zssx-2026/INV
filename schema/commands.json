@@ -383,6 +383,16 @@
       "tr-cn": "每個分支一行：頭部快照和分叉點",
       "am-en": "One row per branch: its head snapshot and fork point"
      }
+    },
+    {
+     "flag": "-topo",
+     "arg": "",
+     "summary": {
+      "en": "With -all: one timeline for every branch, forks drawn in a gutter",
+      "zh-cn": "配合 -all：所有分支合成一条时间线，分叉用侧栏连线画出",
+      "tr-cn": "配合 -all：所有分支合成一條時間線，分叉用側欄連線畫出",
+      "am-en": "With -all: one timeline for every branch, forks drawn in a gutter"
+     }
     }
    ]
   },

@@ -348,6 +348,7 @@ inv log
 | `-path` | <glob> | Only snapshots that changed matching paths | 只显示修改了匹配路径的快照 |
 | `-graph` | — | Mark the snapshot each other branch forked from | 标出其它分支是从哪个快照分叉的 |
 | `-all` | — | One row per branch: its head snapshot and fork point | 每个分支一行：头部快照和分叉点 |
+| `-topo` | — | With -all: one timeline for every branch, forks drawn in a gutter | 配合 -all：所有分支合成一条时间线，分叉用侧栏连线画出 |
 
 ```text
 $ inv log -help
@@ -365,6 +366,7 @@ usage: inv log [options]
   -path <glob>          Only snapshots that changed matching paths
   -graph                Mark the snapshot each other branch forked from
   -all                  One row per branch: its head snapshot and fork point
+  -topo                 With -all: one timeline for every branch, forks drawn in a gutter
 ```
 
 ---
