@@ -437,10 +437,12 @@ std::string page_branches(const Archive& a) {
               std::to_string(f->second.seq);
     graph.push_back(line);
   }
-  inner += "<table><tr><th>Branch</th><th>Head</th><th>Created</th><th>Forked from</th><th></th></tr>";
+  inner += "<table><tr><th>Branch</th><th>Head</th><th>Snapshots</th><th>Created</th><th>Forked from</th><th></th></tr>";
   for (const BranchInfo& b : bs) {
-    inner += "<tr><td>" + html_escape(b.path) + "</td>";
+    inner += "<tr><td><a href=\"/history?branch=" + html_escape(b.path) + "\">" +
+             html_escape(b.path) + "</a></td>";
     inner += "<td class=\"muted\">" + std::to_string(b.head_seq) + "</td>";
+    inner += "<td class=\"muted\">" + std::to_string(a.history(b.path, 0).size()) + "</td>";
     inner += "<td class=\"muted\">" + html_escape(iso_time(b.created_ms)) + "</td>";
     const auto f = forks.find(b.path);
     if (f != forks.end() && f->second.found) {

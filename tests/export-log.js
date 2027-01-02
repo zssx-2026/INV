@@ -131,6 +131,19 @@ const run = (args, cwd) => new Promise((resolve) => {
       !topoDoc.every((r, i) => i === 0 || topoDoc[i - 1].time <= r.time))
     return finish(1, 'FAIL: log -all -topo -json order: ' + topoJson.out.slice(0, 200));
 
+  // 2.18.0: -topo honours -grep, -since and -n; the gutter is rebuilt from the
+  // rows that survive the filter.
+  const topoGrep = await run(['log', '-all', '-topo', '-grep', 'register']);
+  if (topoGrep.code !== 0 || topoGrep.out.split('\n').filter(Boolean).length !== 3 ||
+      /init/.test(topoGrep.out))
+    return finish(1, 'FAIL: log -all -topo -grep: ' + topoGrep.out);
+  const topoLimit = await run(['log', '-all', '-topo', '-n', '2']);
+  if (topoLimit.code !== 0 || topoLimit.out.split('\n').filter(Boolean).length !== 2)
+    return finish(1, 'FAIL: log -all -topo -n 2: ' + topoLimit.out);
+  const topoSince = await run(['log', '-all', '-topo', '-since', '@2']);
+  if (topoSince.code !== 0 || /@1 /.test(topoSince.out) || !/@2 /.test(topoSince.out))
+    return finish(1, 'FAIL: log -all -topo -since @2: ' + topoSince.out);
+
   const grepHit = await run(['log', '-oneline', '-grep', 'register']);
   if (grepHit.code !== 0 || !/@1 /.test(grepHit.out) || !/@2 /.test(grepHit.out))
     return finish(1, 'FAIL: log -grep register: ' + grepHit.out);

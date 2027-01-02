@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.18.0 — 2027-01-02
+
+### `-topo` filters and per-branch links on `/branches`
+- `inv log -all -topo` now honours the ordinary log filters — `-since`, `-until`
+  (sequence or date), `-grep`, `-path <glob>` and `-n <N>` (keeps the newest N
+  rows of the timeline). The gutter is rebuilt from the rows that survive, so a
+  fork whose parent row was filtered out simply starts on its own root row:
+  ```
+  $ inv log -all -topo -since @2
+    o ╮  /f1  @2  861e7e7d6ee6  …  two
+    │ o  feat @2  2bcc6c77c3dc  …  feat work
+    o  /f1  @3  3554ac28d76f  …  three
+  ```
+  `-json` applies the same filters, and an empty result prints the usual "no
+  snapshots" message instead of an empty timeline.
+- `inv serve /branches`: every branch path is a link to its own
+  `/history?branch=…`, and the table gained a **Snapshots** column with that
+  branch's snapshot count.
+- Tests: `export-log` covers `-topo` with `-grep`, `-n` and `-since`;
+  `serve` checks the branch history link and the Snapshots column.
+
 ## 2.17.0 — 2027-01-02
 
 ### `inv log -all -topo`: one timeline for every branch

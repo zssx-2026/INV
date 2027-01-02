@@ -186,6 +186,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (branchesPage.status !== 200 || !/Forked from/.test(branchesPage.body) ||
       !/@[0-9]/.test(branchesPage.body.slice(branchesPage.body.indexOf('forked from '))))
     return finish(1, 'FAIL: /branches has no fork relation: ' + branchesPage.body.slice(0, 300));
+  if (!/href="\/history\?branch=\/branches\/feat"/.test(branchesPage.body) ||
+      !/Snapshots/.test(branchesPage.body))
+    return finish(1, 'FAIL: /branches has no per-branch history link: ' + branchesPage.body.slice(0, 300));
   const brApi = await get('/api/branches');
   let brDoc;
   try { brDoc = JSON.parse(brApi.body); } catch (e) { return finish(1, 'FAIL: /api/branches is not JSON'); }
