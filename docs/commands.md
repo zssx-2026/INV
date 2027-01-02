@@ -25,7 +25,7 @@ Every command `inv` accepts, with its usage line, its own options and the global
 | [`merge`](#merge) | `<branch> [@seq]` | Three-way merge another branch into this one |
 | [`cherry-pick`](#cherry-pick) | `<@seq>` | Apply one snapshot’s change onto the current branch |
 | [`revert`](#revert) | `<@seq>` | Undo the change one snapshot introduced |
-| [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, or two snapshots (@a @b) |
+| [`diff`](#diff) | `[@a] [@b]` | Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq]) |
 | [`restore`](#restore) | `<path> [@seq]` | Restore a file from a snapshot into the working tree |
 | [`blame`](#blame) | `<path> [@seq]` | Show which snapshot last changed each line of a file |
 | [`reg`](#reg) | `<path>` | Register a directory as a branch (requires an initialised workspace; writes .inv/<id>.inv) |
@@ -487,10 +487,10 @@ inv diff [@a] [@b]
 
 | Language | Summary |
 | --- | --- |
-| English | Compare the working tree, or two snapshots (@a @b) |
-| 简体中文 | 比较工作树，或两个快照（@a @b） |
-| 繁體中文 | 比較工作樹，或兩個快照（@a @b） |
-| English (US) | Compare the working tree, or two snapshots (@a @b) |
+| English | Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq]) |
+| 简体中文 | 比较工作树、两个快照（@a @b），或另一个分支（<branch> [@seq]） |
+| 繁體中文 | 比較工作樹、兩個快照（@a @b），或另一個分支（<branch> [@seq]） |
+| English (US) | Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq]) |
 
 ### Options
 
@@ -504,7 +504,7 @@ inv diff [@a] [@b]
 
 ```text
 $ inv diff -help
-diff - Compare the working tree, or two snapshots (@a @b)
+diff - Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq])
 usage: inv diff [@a] [@b] [options]
   -name-only            Print changed paths only
   -stat                 Print per file change counts

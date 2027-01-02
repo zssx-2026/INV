@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.19.0 — 2027-01-02
+
+### Cross-branch `inv diff`
+- `inv diff <branch> [@seq]` compares the current branch's head snapshot with
+  another branch's head (or the given snapshot of it), so the two sides of a
+  fork can be inspected without merging:
+  ```
+  $ inv diff /branches/feat
+  M  a.txt  14B
+  $ inv diff /branches/feat @1
+  M  a.txt  8B
+  D  b.txt
+  ```
+  Statuses are relative to the current branch: `A` exists only on the other
+  branch, `D` only here, `M` differs. `-name-only`, `-stat`, `-path <glob>`,
+  `-json` (adds `from_branch`/`to_branch`) and `-p` (unified patch of the two
+  snapshots) all work in this form.
+- `inv diff` keeps its old forms: no argument diffs the working tree, `@a @b`
+  diffs two snapshots of one branch.
+- New internal helpers `snapshot_changes()` / `print_snapshot_changes()` build
+  the change set and the printed rows for the cross-branch form.
+- Tests: `tests/merge.js` covers `diff <branch>`, its `-json`, `-p` and `@seq`
+  forms against a genuinely diverged branch.
+
 ## 2.18.0 — 2027-01-02
 
 ### `-topo` filters and per-branch links on `/branches`

@@ -586,10 +586,10 @@
    "name": "diff",
    "args": "[@a] [@b]",
    "summary": {
-    "en": "Compare the working tree, or two snapshots (@a @b)",
-    "zh-cn": "比较工作树，或两个快照（@a @b）",
-    "tr-cn": "比較工作樹，或兩個快照（@a @b）",
-    "am-en": "Compare the working tree, or two snapshots (@a @b)"
+    "en": "Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq])",
+    "zh-cn": "比较工作树、两个快照（@a @b），或另一个分支（<branch> [@seq]）",
+    "tr-cn": "比較工作樹、兩個快照（@a @b），或另一個分支（<branch> [@seq]）",
+    "am-en": "Compare the working tree, two snapshots (@a @b), or another branch (<branch> [@seq])"
    },
    "options": [
     {

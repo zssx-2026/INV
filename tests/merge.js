@@ -138,6 +138,24 @@ const reg = async (extra) => {
   if ((await run(['status', '-json'])).out.includes('"merge"'))
     return finish(1, 'FAIL: -abort left the merge state behind');
 
+  // 2.19.0: cross-branch diff compares this branch's head with another
+  // branch's snapshot. feat still has f.txt = B..., main has D...
+  const crossDiff = await run(['diff', '/branches/feat']);
+  if (crossDiff.code !== 0 || !/^M {2}f\.txt/m.test(crossDiff.out))
+    return finish(1, 'FAIL: diff /branches/feat: ' + crossDiff.out);
+  const crossJson = await run(['diff', '/branches/feat', '-json']);
+  const crossDoc = json(crossJson.out);
+  if (!crossDoc || crossDoc.to_branch !== '/branches/feat' ||
+      crossDoc.changes.length !== 1 || crossDoc.changes[0].path !== 'f.txt')
+    return finish(1, 'FAIL: diff /branches/feat -json: ' + crossJson.out);
+  const crossPatch = await run(['diff', '/branches/feat', '-p']);
+  if (crossPatch.code !== 0 || !/--- a\/f\.txt/.test(crossPatch.out) ||
+      !/^-D$/m.test(crossPatch.out) || !/^\+B$/m.test(crossPatch.out))
+    return finish(1, 'FAIL: diff /branches/feat -p: ' + crossPatch.out);
+  const crossSeq = await run(['diff', '/branches/feat', '@1']);
+  if (crossSeq.code !== 0 || !crossSeq.out.includes('f.txt'))
+    return finish(1, 'FAIL: diff /branches/feat @1: ' + crossSeq.out);
+
   const missing = await run(['merge', 'nope']);
   if (missing.code === 0) return finish(1, 'FAIL: merging a missing branch succeeded');
 
